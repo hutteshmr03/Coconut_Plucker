@@ -110,6 +110,61 @@ def _verify_razorpay_signature(order_id: str, payment_id: str, signature: str, s
     return hmac.compare_digest(expected, signature)
 
 
+def _ensure_razorpay_payment_captured(payment_id: str, amount_paise: int, key_id: str, key_secret: str) -> str:
+    """Verify payment state on Razorpay and capture immediately if still in 'authorized' status."""
+    if not (payment_id and key_id and key_secret):
+        return "skipped"
+
+    creds = base64.b64encode(f"{key_id}:{key_secret}".encode("utf-8")).decode("ascii")
+    headers = {"Content-Type": "application/json", "Authorization": f"Basic {creds}"}
+
+    # 1. Check current payment status
+    fetch_req = urllib.request.Request(
+        f"https://api.razorpay.com/v1/payments/{payment_id}",
+        headers=headers,
+        method="GET",
+    )
+    try:
+        with urllib.request.urlopen(fetch_req, timeout=12) as resp:
+            pay_info = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        err_body = e.read().decode("utf-8", errors="ignore")
+        raise HTTPException(status_code=502, detail=f"Unable to verify payment status with Razorpay ({e.code}): {err_body[:160]}")
+    except Exception:
+        return "unverified_network"
+
+    pay_status = (pay_info.get("status") or "").lower()
+    if pay_status == "captured":
+        return "captured"
+    if pay_status in ("failed", "refunded"):
+        raise HTTPException(status_code=400, detail=f"Payment cannot be confirmed (status: {pay_status}).")
+    if pay_status != "authorized":
+        return pay_status or "unknown"
+
+    # 2. Capture immediately if still 'authorized' so Razorpay never auto-refunds it
+    cap_payload = json.dumps({
+        "amount": int(pay_info.get("amount") or amount_paise),
+        "currency": pay_info.get("currency") or "INR",
+    }).encode("utf-8")
+    cap_req = urllib.request.Request(
+        f"https://api.razorpay.com/v1/payments/{payment_id}/capture",
+        data=cap_payload,
+        headers=headers,
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(cap_req, timeout=12) as resp:
+            cap_info = json.loads(resp.read().decode("utf-8"))
+        return (cap_info.get("status") or "captured").lower()
+    except urllib.error.HTTPError as e:
+        err_body = e.read().decode("utf-8", errors="ignore")
+        if "already been captured" in err_body.lower():
+            return "captured"
+        raise HTTPException(status_code=502, detail=f"Payment capture failed on Razorpay ({e.code}): {err_body[:160]}")
+    except Exception:
+        raise HTTPException(status_code=502, detail="Unable to connect to Razorpay to capture authorized payment")
+
+
 def _format_booking(b: Booking) -> BookingOut:
     b_type = b.booking_type or "standard"
     call_ok = b.call_confirmed if b.call_confirmed is not None else (b_type != "urgent")
@@ -181,7 +236,7 @@ def create_razorpay_order(
             "amount": amount_paise,
             "currency": "INR",
             "receipt": f"rcpt_{uuid.uuid4().hex[:12]}",
-            "payment_capture": 1,
+            "payment_capture": True,
             "notes": {"service": combined_name[:200], "user_id": str(current_user.id)},
         }).encode("utf-8")
         creds = base64.b64encode(
@@ -300,6 +355,14 @@ def create_booking(
             raise HTTPException(status_code=400, detail="Payment verification required: missing Razorpay transaction fields")
         if not _verify_razorpay_signature(req.razorpay_order_id, req.razorpay_payment_id, req.razorpay_signature, rzp_secret):
             raise HTTPException(status_code=400, detail="Razorpay payment signature verification failed")
+        rzp_key_id = settings.RAZORPAY_KEY_ID.strip()
+        if rzp_key_id:
+            _ensure_razorpay_payment_captured(
+                req.razorpay_payment_id,
+                int(round(quote_amt * 100)),
+                rzp_key_id,
+                rzp_secret,
+            )
         payment_status_db = "success"
         email_payment_status = "Paid (Verified)"
     elif has_rzp_fields:
@@ -454,6 +517,14 @@ def pay_booking(
             raise HTTPException(status_code=400, detail="Missing Razorpay signature verification fields")
         if not _verify_razorpay_signature(rzp_order_id, rzp_payment_id, rzp_signature, rzp_secret):
             raise HTTPException(status_code=400, detail="Invalid Razorpay payment signature")
+        rzp_key_id = settings.RAZORPAY_KEY_ID.strip()
+        if rzp_key_id:
+            _ensure_razorpay_payment_captured(
+                rzp_payment_id,
+                int(round(float(booking.quote_amount or 0.0) * 100)),
+                rzp_key_id,
+                rzp_secret,
+            )
         payment_status = "success"
     elif is_prod:
         raise HTTPException(status_code=503, detail="Razorpay secret not configured for payment verification")

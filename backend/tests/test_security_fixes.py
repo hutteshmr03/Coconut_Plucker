@@ -145,6 +145,7 @@ def test_razorpay_hmac_verification_enforced(client, monkeypatch):
 
     svc_id = _ensure_service_id()
 
+    monkeypatch.setattr(settings, "RAZORPAY_KEY_ID", "")
     monkeypatch.setattr(settings, "RAZORPAY_KEY_SECRET", "rzp_test_secret_12345")
 
     # Missing signature rejected
@@ -277,3 +278,44 @@ def test_get_db_retries_transient_operational_error(monkeypatch):
     except StopIteration:
         pass
     assert closed["count"] == 2
+
+
+def test_ensure_razorpay_payment_captured_handles_authorized_and_failed(monkeypatch):
+    import json
+    from fastapi import HTTPException
+    import app.routers.bookings as bookings_mod
+
+    calls = []
+
+    class FakeResponse:
+        def __init__(self, data):
+            self._data = json.dumps(data).encode("utf-8")
+
+        def read(self):
+            return self._data
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+    def fake_urlopen(req, timeout=12):
+        calls.append((req.get_method(), req.full_url, req.data))
+        if req.get_method() == "GET" and req.full_url.endswith("/pay_auth"):
+            return FakeResponse({"id": "pay_auth", "status": "authorized", "amount": 10000, "currency": "INR"})
+        if req.get_method() == "POST" and req.full_url.endswith("/pay_auth/capture"):
+            return FakeResponse({"id": "pay_auth", "status": "captured"})
+        if req.get_method() == "GET" and req.full_url.endswith("/pay_failed"):
+            return FakeResponse({"id": "pay_failed", "status": "failed"})
+        return FakeResponse({"id": "pay_cap", "status": "captured"})
+
+    monkeypatch.setattr(bookings_mod.urllib.request, "urlopen", fake_urlopen)
+
+    assert bookings_mod._ensure_razorpay_payment_captured("pay_cap", 10000, "rzp_live_x", "secret_y") == "captured"
+    assert bookings_mod._ensure_razorpay_payment_captured("pay_auth", 10000, "rzp_live_x", "secret_y") == "captured"
+    assert any(method == "POST" and url.endswith("/pay_auth/capture") for method, url, _ in calls)
+
+    with pytest.raises(HTTPException) as exc:
+        bookings_mod._ensure_razorpay_payment_captured("pay_failed", 10000, "rzp_live_x", "secret_y")
+    assert exc.value.status_code == 400
