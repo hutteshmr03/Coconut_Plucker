@@ -303,19 +303,123 @@ def test_ensure_razorpay_payment_captured_handles_authorized_and_failed(monkeypa
     def fake_urlopen(req, timeout=12):
         calls.append((req.get_method(), req.full_url, req.data))
         if req.get_method() == "GET" and req.full_url.endswith("/pay_auth"):
-            return FakeResponse({"id": "pay_auth", "status": "authorized", "amount": 10000, "currency": "INR"})
+            return FakeResponse({"id": "pay_auth", "order_id": "order_1", "status": "authorized", "amount": 10000, "currency": "INR"})
         if req.get_method() == "POST" and req.full_url.endswith("/pay_auth/capture"):
             return FakeResponse({"id": "pay_auth", "status": "captured"})
         if req.get_method() == "GET" and req.full_url.endswith("/pay_failed"):
-            return FakeResponse({"id": "pay_failed", "status": "failed"})
-        return FakeResponse({"id": "pay_cap", "status": "captured"})
+            return FakeResponse({"id": "pay_failed", "order_id": "order_1", "status": "failed", "amount": 10000})
+        if req.get_method() == "GET" and req.full_url.endswith("/pay_net_err"):
+            raise ConnectionError("network unreachable")
+        return FakeResponse({"id": "pay_cap", "order_id": "order_1", "status": "captured", "amount": 10000})
 
     monkeypatch.setattr(bookings_mod.urllib.request, "urlopen", fake_urlopen)
 
-    assert bookings_mod._ensure_razorpay_payment_captured("pay_cap", 10000, "rzp_live_x", "secret_y") == "captured"
-    assert bookings_mod._ensure_razorpay_payment_captured("pay_auth", 10000, "rzp_live_x", "secret_y") == "captured"
+    assert bookings_mod._ensure_razorpay_payment_captured("pay_cap", 10000, "rzp_live_x", "secret_y", expected_order_id="order_1") == "captured"
+    assert bookings_mod._ensure_razorpay_payment_captured("pay_auth", 10000, "rzp_live_x", "secret_y", expected_order_id="order_1") == "captured"
     assert any(method == "POST" and url.endswith("/pay_auth/capture") for method, url, _ in calls)
 
     with pytest.raises(HTTPException) as exc:
-        bookings_mod._ensure_razorpay_payment_captured("pay_failed", 10000, "rzp_live_x", "secret_y")
+        bookings_mod._ensure_razorpay_payment_captured("pay_failed", 10000, "rzp_live_x", "secret_y", expected_order_id="order_1")
     assert exc.value.status_code == 400
+
+    # Amount mismatch -> 400
+    with pytest.raises(HTTPException) as exc_amt:
+        bookings_mod._ensure_razorpay_payment_captured("pay_cap", 20000, "rzp_live_x", "secret_y", expected_order_id="order_1")
+    assert exc_amt.value.status_code == 400
+
+    # order_id mismatch -> 400
+    with pytest.raises(HTTPException) as exc_ord:
+        bookings_mod._ensure_razorpay_payment_captured("pay_cap", 10000, "rzp_live_x", "secret_y", expected_order_id="order_other")
+    assert exc_ord.value.status_code == 400
+
+    # Network failure -> 502 (must NOT succeed)
+    with pytest.raises(HTTPException) as exc_net:
+        bookings_mod._ensure_razorpay_payment_captured("pay_net_err", 10000, "rzp_live_x", "secret_y", expected_order_id="order_1")
+    assert exc_net.value.status_code == 502
+
+
+def test_booking_and_order_capture_hardening(client, monkeypatch):
+    import io
+    import json
+    import urllib.error
+    import app.routers.bookings as bookings_mod
+    from app.models.booking import Booking
+
+    c1 = _register_or_login_customer(client, "9811118888", "Capture Hardening User")
+    headers = {"Authorization": f"Bearer {c1['access_token']}"}
+    svc_id = _ensure_service_id()
+
+    monkeypatch.setattr(settings, "RAZORPAY_KEY_ID", "rzp_live_testkey")
+    monkeypatch.setattr(settings, "RAZORPAY_KEY_SECRET", "rzp_test_secret_hardening")
+
+    class FakeResp:
+        def __init__(self, data):
+            self._data = json.dumps(data).encode("utf-8")
+
+        def read(self):
+            return self._data
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_args):
+            return False
+
+    # 1. Order creation sends payment.capture == "automatic", and retries once with payment_capture: True on HTTP 400
+    order_bodies = []
+
+    def fake_order_retry_urlopen(req, timeout=15):
+        body = json.loads(req.data.decode("utf-8"))
+        order_bodies.append(body)
+        if len(order_bodies) == 1:
+            raise urllib.error.HTTPError(
+                req.full_url, 400, "Bad Request", {}, io.BytesIO(b'{"error":{"description":"unsupported payment"}}')
+            )
+        return FakeResp({"id": "order_fallback_1", "amount": body["amount"], "currency": "INR"})
+
+    monkeypatch.setattr(bookings_mod.urllib.request, "urlopen", fake_order_retry_urlopen)
+    ord_res = client.post(
+        "/api/bookings/razorpay/order",
+        headers=headers,
+        json={"service_id": svc_id, "tree_count": 1, "booking_type": "standard"},
+    )
+    assert ord_res.status_code == 200
+    assert ord_res.json()["order_id"] == "order_fallback_1"
+    assert len(order_bodies) == 2
+    assert order_bodies[0]["payment"]["capture"] == "automatic"
+    assert order_bodies[0]["payment"]["capture_options"] == {"automatic_expiry_period": 12, "refund_speed": "optimum"}
+    assert order_bodies[1].get("payment_capture") is True
+
+    # 2. Network failure during booking payment verification -> 502 and booking is NOT created in DB
+    order_id = "order_netfail_1"
+    payment_id = "pay_netfail_1"
+    sig = hmac.new(b"rzp_test_secret_hardening", f"{order_id}|{payment_id}".encode("utf-8"), hashlib.sha256).hexdigest()
+
+    db = SessionLocal()
+    before_count = db.query(Booking).count()
+    db.close()
+
+    def fake_net_fail_urlopen(req, timeout=12):
+        raise TimeoutError("timed out")
+
+    monkeypatch.setattr(bookings_mod.urllib.request, "urlopen", fake_net_fail_urlopen)
+    fail_res = client.post(
+        "/api/bookings",
+        headers=headers,
+        json={
+            "service_id": svc_id,
+            "tree_count": 1,
+            "taluka": "North Goa",
+            "address": "Panaji",
+            "scheduled_at": "2026-12-05T09:00:00Z",
+            "razorpay_order_id": order_id,
+            "razorpay_payment_id": payment_id,
+            "razorpay_signature": sig,
+        },
+    )
+    assert fail_res.status_code == 502
+
+    db = SessionLocal()
+    after_count = db.query(Booking).count()
+    db.close()
+    assert after_count == before_count

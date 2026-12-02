@@ -110,7 +110,13 @@ def _verify_razorpay_signature(order_id: str, payment_id: str, signature: str, s
     return hmac.compare_digest(expected, signature)
 
 
-def _ensure_razorpay_payment_captured(payment_id: str, amount_paise: int, key_id: str, key_secret: str) -> str:
+def _ensure_razorpay_payment_captured(
+    payment_id: str,
+    amount_paise: int,
+    key_id: str,
+    key_secret: str,
+    expected_order_id: Optional[str] = None,
+) -> str:
     """Verify payment state on Razorpay and capture immediately if still in 'authorized' status."""
     if not (payment_id and key_id and key_secret):
         return "skipped"
@@ -131,7 +137,12 @@ def _ensure_razorpay_payment_captured(payment_id: str, amount_paise: int, key_id
         err_body = e.read().decode("utf-8", errors="ignore")
         raise HTTPException(status_code=502, detail=f"Unable to verify payment status with Razorpay ({e.code}): {err_body[:160]}")
     except Exception:
-        return "unverified_network"
+        raise HTTPException(status_code=502, detail="Unable to verify payment with Razorpay. Please try again.")
+
+    if expected_order_id and pay_info.get("order_id") != expected_order_id:
+        raise HTTPException(status_code=400, detail="Payment does not belong to this order")
+    if int(pay_info.get("amount") or 0) != amount_paise:
+        raise HTTPException(status_code=400, detail="Paid amount does not match the booking amount")
 
     pay_status = (pay_info.get("status") or "").lower()
     if pay_status == "captured":
@@ -232,23 +243,30 @@ def create_razorpay_order(
     amount_paise = int(round(quote_amount * 100))
 
     if settings.RAZORPAY_KEY_ID.strip() and settings.RAZORPAY_KEY_SECRET.strip():
-        payload = json.dumps({
-            "amount": amount_paise,
-            "currency": "INR",
-            "receipt": f"rcpt_{uuid.uuid4().hex[:12]}",
-            "payment_capture": True,
-            "notes": {"service": combined_name[:200], "user_id": str(current_user.id)},
-        }).encode("utf-8")
+        receipt_id = f"rcpt_{uuid.uuid4().hex[:12]}"
+        notes_obj = {"service": combined_name[:200], "user_id": str(current_user.id)}
         creds = base64.b64encode(
             f"{settings.RAZORPAY_KEY_ID.strip()}:{settings.RAZORPAY_KEY_SECRET.strip()}".encode("utf-8")
         ).decode("ascii")
+        req_headers = {
+            "Content-Type": "application/json",
+            "Authorization": f"Basic {creds}",
+        }
+
+        primary_payload = json.dumps({
+            "amount": amount_paise,
+            "currency": "INR",
+            "receipt": receipt_id,
+            "payment": {
+                "capture": "automatic",
+                "capture_options": {"automatic_expiry_period": 12, "refund_speed": "optimum"},
+            },
+            "notes": notes_obj,
+        }).encode("utf-8")
         http_req = urllib.request.Request(
             "https://api.razorpay.com/v1/orders",
-            data=payload,
-            headers={
-                "Content-Type": "application/json",
-                "Authorization": f"Basic {creds}",
-            },
+            data=primary_payload,
+            headers=req_headers,
             method="POST",
         )
         try:
@@ -256,7 +274,30 @@ def create_razorpay_order(
                 data = json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
             err_body = e.read().decode("utf-8", errors="ignore")
-            raise HTTPException(status_code=502, detail=f"Razorpay order creation failed ({e.code}): {err_body[:160]}")
+            if e.code == 400:
+                fallback_payload = json.dumps({
+                    "amount": amount_paise,
+                    "currency": "INR",
+                    "receipt": receipt_id,
+                    "payment_capture": True,
+                    "notes": notes_obj,
+                }).encode("utf-8")
+                fallback_req = urllib.request.Request(
+                    "https://api.razorpay.com/v1/orders",
+                    data=fallback_payload,
+                    headers=req_headers,
+                    method="POST",
+                )
+                try:
+                    with urllib.request.urlopen(fallback_req, timeout=15) as resp:
+                        data = json.loads(resp.read().decode("utf-8"))
+                except urllib.error.HTTPError as retry_err:
+                    retry_body = retry_err.read().decode("utf-8", errors="ignore")
+                    raise HTTPException(status_code=502, detail=f"Razorpay order creation failed ({retry_err.code}): {retry_body[:160]}")
+                except Exception:
+                    raise HTTPException(status_code=502, detail="Unable to connect to Razorpay to initiate payment")
+            else:
+                raise HTTPException(status_code=502, detail=f"Razorpay order creation failed ({e.code}): {err_body[:160]}")
         except Exception:
             raise HTTPException(status_code=502, detail="Unable to connect to Razorpay to initiate payment")
 
@@ -362,6 +403,7 @@ def create_booking(
                 int(round(quote_amt * 100)),
                 rzp_key_id,
                 rzp_secret,
+                expected_order_id=req.razorpay_order_id,
             )
         payment_status_db = "success"
         email_payment_status = "Paid (Verified)"
@@ -524,6 +566,7 @@ def pay_booking(
                 int(round(float(booking.quote_amount or 0.0) * 100)),
                 rzp_key_id,
                 rzp_secret,
+                expected_order_id=rzp_order_id,
             )
         payment_status = "success"
     elif is_prod:
