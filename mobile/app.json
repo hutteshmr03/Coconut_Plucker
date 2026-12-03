@@ -1,0 +1,47 @@
+{
+  "expo": {
+    "name": "Paddeli",
+    "slug": "paddeli",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0F293A"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.paddeli.app"
+    },
+    "android": {
+      "package": "com.paddeli.app",
+      "versionCode": 1,
+      "adaptiveIcon": {
+        "backgroundColor": "#0F293A",
+        "foregroundImage": "./assets/adaptive-icon.png"
+      },
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "plugins": [
+      "expo-secure-store",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Paddeli to attach tree or insurance photos.",
+          "cameraPermission": "Allow Paddeli to take tree or verification photos."
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "703e00bd-e216-4f1d-b2c7-27bf96508d31"
+      }
+    }
+  }
+}
