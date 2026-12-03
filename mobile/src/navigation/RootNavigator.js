@@ -1,4 +1,18 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import {
+  CalendarPlus,
+  BookOpen,
+  User,
+  LayoutDashboard,
+  ClipboardList,
+  Sliders,
+  FileBarChart,
+  Users,
+  Briefcase,
+  AlertTriangle,
+  ShieldAlert,
+  FileCheck,
+} from 'lucide-react-native';
 import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { adminAPI, bookingsAPI, professionalAPI } from '../services/api';
@@ -32,76 +46,46 @@ import {
   AccountProfileScreen,
 } from '../screens/admin/SuperAdminScreens';
 
-const VIEW_META = {
-  'cust-book': {
-    title: 'Book Tree Care Service',
-    subtitle: 'Goa certified coconut plucking, trimming & pest treatment',
-  },
-  'cust-bookings': {
-    title: 'My Bookings',
-    subtitle: 'Track live scheduling, crew dispatch & payment receipts',
-  },
-  'cust-profile': {
-    title: 'Profile & Address',
-    subtitle: 'Saved Goa property addresses by Taluka',
-  },
-  'work-dash': {
-    title: 'Climber Dashboard',
-    subtitle: 'Daily schedule, pre-climb checklists & safety compliance',
-  },
-  'work-jobs': {
-    title: 'Assigned Jobs',
-    subtitle: 'Start jobs via safety verification and mark completion',
-  },
-  'work-profile': {
-    title: 'Profile & Skills',
-    subtitle: 'Update Goa Taluka service area and certified services',
-  },
-  'adm-overview': {
-    title: 'Operations Overview',
-    subtitle: 'Live Goa bookings, revenue & workforce dispatch console',
-  },
-  'adm-bookings': {
-    title: 'Booking Dispatch & Queue',
-    subtitle: 'Confirm urgent calls and assign verified climbers',
-  },
-  'adm-workforce': {
-    title: 'Workforce Management',
-    subtitle: 'Verify climbers, manage skills & onboard new pros',
-  },
-  'adm-services': {
-    title: 'Service Catalog',
-    subtitle: 'Configure tree care services, pricing & height multipliers',
-  },
-  'adm-safety': {
-    title: 'Safety & Compliance',
-    subtitle: 'Pre-climb compliance metrics and incident audit log',
-  },
-  'adm-reports': {
-    title: 'Analytics & Reports',
-    subtitle: 'Monthly revenue growth and Taluka service demand',
-  },
-  'adm-profile': {
-    title: 'Account & Security',
-    subtitle: 'Manage Admin profile and credentials',
-  },
-  'sadm-admins': {
-    title: 'Admin Governance',
-    subtitle: 'Create, suspend, and manage regional Admin accounts',
-  },
-  'sadm-scheduling': {
-    title: 'Regional Crew Scheduling',
-    subtitle: 'Configure North Goa, South Goa & Kushavati operating days',
-  },
-  'sadm-audit': {
-    title: 'Platform Audit Trail',
-    subtitle: 'Chronological log of admin & governance operations (IST)',
-  },
-  'sadm-profile': {
-    title: 'Super Admin Account',
-    subtitle: 'Platform owner profile & password management',
-  },
-};
+function getTitleForView(view, t) {
+  switch (view) {
+    case 'sadm-admins':
+      return t('top_adm_admins_title');
+    case 'sadm-scheduling':
+      return t('top_adm_scheduling_title');
+    case 'sadm-audit':
+      return t('top_adm_audit_title');
+    case 'sadm-profile':
+      return t('nav_super_profile');
+    case 'adm-profile':
+      return t('top_adm_profile_title');
+    case 'cust-book':
+      return t('top_book_service_title');
+    case 'cust-bookings':
+      return t('top_my_bookings_title');
+    case 'cust-profile':
+      return t('top_cust_profile_title');
+    case 'work-dash':
+      return t('top_pro_dash_title');
+    case 'work-jobs':
+      return t('top_pro_jobs_title');
+    case 'work-profile':
+      return t('top_pro_profile_title');
+    case 'adm-overview':
+      return t('top_adm_overview_title');
+    case 'adm-bookings':
+      return t('nav_all_bookings');
+    case 'adm-workforce':
+      return t('nav_workforce');
+    case 'adm-services':
+      return t('nav_catalog');
+    case 'adm-safety':
+      return t('top_adm_safety_title');
+    case 'adm-reports':
+      return t('top_adm_reports_title');
+    default:
+      return t('brand_name');
+  }
+}
 
 function getDefaultView(role, user) {
   if (role === 'customer') return 'cust-book';
@@ -114,6 +98,7 @@ export function RootNavigator() {
   const { isHydrating, isAuthenticated, role, user } = useAuth();
   const { t } = useLanguage();
   const [currentView, setCurrentView] = useState('cust-book');
+  const [safetyModalTrigger, setSafetyModalTrigger] = useState(0);
   const [counts, setCounts] = useState({
     custActive: 0,
     proActive: 0,
@@ -136,14 +121,18 @@ export function RootNavigator() {
         const arr = Array.isArray(list) ? list : [];
         setCounts((c) => ({
           ...c,
-          custActive: arr.filter((b) => !['completed', 'cancelled', 'rejected'].includes(b.status)).length,
+          custActive: arr.filter(
+            (b) => b.status !== 'completed' && b.status !== 'cancelled'
+          ).length,
         }));
       } else if (role === 'professional') {
         const list = await professionalAPI.getMyBookings().catch(() => []);
         const arr = Array.isArray(list) ? list : [];
         setCounts((c) => ({
           ...c,
-          proActive: arr.filter((b) => b.status === 'assigned' || b.status === 'in_progress').length,
+          proActive: arr.filter(
+            (b) => b.status === 'assigned' || b.status === 'in_progress'
+          ).length,
         }));
       } else if (role === 'admin' || role === 'super_admin') {
         const [bk, pros, incs] = await Promise.all([
@@ -153,9 +142,15 @@ export function RootNavigator() {
         ]);
         setCounts((c) => ({
           ...c,
-          admPendingBookings: (Array.isArray(bk) ? bk : []).filter((b) => b.status === 'requested').length,
-          admPendingPros: (Array.isArray(pros) ? pros : []).filter((p) => p.status === 'pending_verification').length,
-          admOpenIncidents: (Array.isArray(incs) ? incs : []).filter((i) => i.status === 'open').length,
+          admPendingBookings: (Array.isArray(bk) ? bk : []).filter(
+            (b) => b.status === 'requested'
+          ).length,
+          admPendingPros: (Array.isArray(pros) ? pros : []).filter(
+            (p) => p.status === 'pending_verification'
+          ).length,
+          admOpenIncidents: (Array.isArray(incs) ? incs : []).filter(
+            (i) => i.status === 'open'
+          ).length,
         }));
       }
     } catch {
@@ -178,114 +173,148 @@ export function RootNavigator() {
   let navSections = [];
   let bottomTabs = [];
 
+  // Exact Sidebar.jsx + MobileNav.jsx structure & lucide icons
   if (role === 'customer') {
     navSections = [
       {
-        group: 'Customer',
+        group: 'Bookings',
         items: [
-          { id: 'cust-book', label: t('Book a Service'), icon: 'leaf-outline' },
+          { id: 'cust-book', label: t('nav_book_service'), icon: CalendarPlus },
           {
             id: 'cust-bookings',
-            label: t('My Bookings'),
-            icon: 'receipt-outline',
+            label: t('nav_my_bookings'),
+            icon: BookOpen,
             count: counts.custActive || undefined,
           },
-          { id: 'cust-profile', label: t('Profile & Address'), icon: 'person-outline' },
         ],
+      },
+      {
+        group: 'My Account',
+        items: [{ id: 'cust-profile', label: t('nav_profile'), icon: User }],
       },
     ];
     bottomTabs = [
-      { id: 'cust-book', label: 'Book', icon: 'leaf-outline' },
-      { id: 'cust-bookings', label: 'My Bookings', icon: 'receipt-outline' },
-      { id: 'cust-profile', label: 'Profile', icon: 'person-outline' },
+      { id: 'cust-book', label: t('nav_book_service'), icon: CalendarPlus },
+      { id: 'cust-bookings', label: t('nav_my_bookings'), icon: BookOpen },
+      { id: 'cust-profile', label: t('nav_profile'), icon: User },
     ];
   } else if (role === 'professional') {
     navSections = [
       {
-        group: 'Climber',
+        group: 'Workforce',
         items: [
-          { id: 'work-dash', label: t('Dashboard'), icon: 'grid-outline' },
+          { id: 'work-dash', label: t('nav_dashboard'), icon: LayoutDashboard },
           {
             id: 'work-jobs',
-            label: t('Assigned Jobs'),
-            icon: 'briefcase-outline',
+            label: t('nav_assigned_jobs'),
+            icon: ClipboardList,
             count: counts.proActive || undefined,
           },
-          { id: 'work-profile', label: t('Profile & Skills'), icon: 'person-outline' },
         ],
+      },
+      {
+        group: 'My Account',
+        items: [{ id: 'work-profile', label: t('nav_profile'), icon: User }],
       },
     ];
     bottomTabs = [
-      { id: 'work-dash', label: 'Dashboard', icon: 'grid-outline' },
-      { id: 'work-jobs', label: 'My Jobs', icon: 'briefcase-outline' },
-      { id: 'work-profile', label: 'Profile', icon: 'person-outline' },
+      { id: 'work-dash', label: t('nav_dashboard'), icon: LayoutDashboard },
+      { id: 'work-jobs', label: t('nav_assigned_jobs'), icon: ClipboardList },
+      { id: 'work-profile', label: t('nav_profile'), icon: User },
     ];
-  } else {
+  } else if (role === 'admin') {
     navSections = [
+      {
+        group: 'Overview',
+        items: [
+          { id: 'adm-overview', label: t('nav_dashboard'), icon: LayoutDashboard },
+          { id: 'sadm-scheduling', label: t('nav_scheduling'), icon: Sliders },
+          { id: 'adm-reports', label: t('nav_analytics'), icon: FileBarChart },
+        ],
+      },
       {
         group: 'Operations',
         items: [
-          { id: 'adm-overview', label: 'Overview', icon: 'speedometer-outline' },
           {
             id: 'adm-bookings',
-            label: 'Bookings',
-            icon: 'clipboard-outline',
+            label: t('nav_all_bookings'),
+            icon: BookOpen,
             count: counts.admPendingBookings || undefined,
           },
           {
             id: 'adm-workforce',
-            label: 'Workforce',
-            icon: 'people-outline',
+            label: t('nav_workforce'),
+            icon: Users,
             count: counts.admPendingPros || undefined,
           },
-          { id: 'adm-services', label: 'Services', icon: 'pricetags-outline' },
+          { id: 'adm-services', label: t('nav_catalog'), icon: Briefcase },
           {
             id: 'adm-safety',
-            label: 'Safety & Logs',
-            icon: 'shield-checkmark-outline',
+            label: t('nav_safety_incidents'),
+            icon: AlertTriangle,
             count: counts.admOpenIncidents || undefined,
           },
-          { id: 'adm-reports', label: 'Analytics', icon: 'bar-chart-outline' },
         ],
       },
       {
-        group: 'Regional Scheduling',
-        items: [{ id: 'sadm-scheduling', label: 'Schedule Config', icon: 'calendar-outline' }],
+        group: 'My Account',
+        items: [{ id: 'adm-profile', label: t('nav_profile'), icon: User }],
       },
     ];
-
-    if (role === 'super_admin') {
-      navSections.push({
-        group: 'Governance',
-        items: [
-          { id: 'sadm-admins', label: 'Admin Accounts', icon: 'person-add-outline' },
-          { id: 'sadm-audit', label: 'Audit Trail', icon: 'document-text-outline' },
-          { id: 'sadm-profile', label: 'My Account', icon: 'settings-outline' },
-        ],
-      });
-    } else {
-      navSections.push({
-        group: 'Account',
-        items: [{ id: 'adm-profile', label: 'Account & Password', icon: 'settings-outline' }],
-      });
-    }
-
     bottomTabs = [
-      { id: 'adm-overview', label: 'Overview', icon: 'speedometer-outline' },
-      { id: 'adm-bookings', label: 'Bookings', icon: 'clipboard-outline' },
-      { id: 'adm-workforce', label: 'Workforce', icon: 'people-outline' },
+      { id: 'adm-overview', label: t('nav_dashboard'), icon: LayoutDashboard },
+      { id: 'adm-bookings', label: t('nav_all_bookings'), icon: BookOpen },
+      { id: 'adm-services', label: t('nav_catalog'), icon: Briefcase },
+      { id: 'adm-profile', label: t('nav_profile'), icon: User },
+    ];
+  } else {
+    navSections = [
       {
-        id: role === 'super_admin' ? 'sadm-admins' : 'adm-services',
-        label: role === 'super_admin' ? 'Governance' : 'Services',
-        icon: role === 'super_admin' ? 'shield-outline' : 'pricetags-outline',
+        group: 'Super Admin Governance',
+        items: [
+          { id: 'sadm-admins', label: t('nav_admin_management'), icon: ShieldAlert },
+          { id: 'sadm-scheduling', label: t('nav_scheduling'), icon: Sliders },
+          { id: 'sadm-audit', label: t('nav_audit_trail'), icon: FileCheck },
+        ],
       },
+      {
+        group: 'Platform Operations',
+        items: [
+          { id: 'adm-overview', label: t('nav_dashboard'), icon: LayoutDashboard },
+          {
+            id: 'adm-bookings',
+            label: t('nav_all_bookings'),
+            icon: BookOpen,
+            count: counts.admPendingBookings || undefined,
+          },
+          {
+            id: 'adm-workforce',
+            label: t('nav_workforce'),
+            icon: Users,
+            count: counts.admPendingPros || undefined,
+          },
+          { id: 'adm-services', label: t('nav_catalog'), icon: Briefcase },
+          {
+            id: 'adm-safety',
+            label: t('nav_safety_incidents'),
+            icon: AlertTriangle,
+            count: counts.admOpenIncidents || undefined,
+          },
+          { id: 'adm-reports', label: t('nav_analytics'), icon: FileBarChart },
+        ],
+      },
+      {
+        group: 'My Account',
+        items: [{ id: 'sadm-profile', label: t('nav_profile'), icon: User }],
+      },
+    ];
+    bottomTabs = [
+      { id: 'adm-overview', label: t('nav_dashboard'), icon: LayoutDashboard },
+      { id: 'adm-bookings', label: t('nav_all_bookings'), icon: BookOpen },
+      { id: 'adm-services', label: t('nav_catalog'), icon: Briefcase },
+      { id: 'sadm-profile', label: t('nav_profile'), icon: User },
     ];
   }
-
-  const meta = VIEW_META[currentView] || {
-    title: 'Paddeli Goa',
-    subtitle: 'Goa Arboriculture Operations',
-  };
 
   const renderContent = () => {
     switch (currentView) {
@@ -297,7 +326,12 @@ export function RootNavigator() {
         return <CustomerProfileScreen />;
 
       case 'work-dash':
-        return <ProDashboardScreen onNavigateJobs={() => setCurrentView('work-jobs')} />;
+        return (
+          <ProDashboardScreen
+            onNavigateJobs={() => setCurrentView('work-jobs')}
+            onNavigateProfile={() => setCurrentView('work-profile')}
+          />
+        );
       case 'work-jobs':
         return <ProJobsScreen />;
       case 'work-profile':
@@ -312,7 +346,7 @@ export function RootNavigator() {
       case 'adm-services':
         return <AdminServicesScreen />;
       case 'adm-safety':
-        return <AdminSafetyScreen />;
+        return <AdminSafetyScreen openLogTrigger={safetyModalTrigger} />;
       case 'adm-reports':
         return <AdminReportsScreen />;
       case 'adm-profile':
@@ -333,12 +367,17 @@ export function RootNavigator() {
 
   return (
     <AppShell
-      title={t(meta.title)}
-      subtitle={meta.subtitle}
+      title={getTitleForView(currentView, t)}
       currentView={currentView}
       onNavigate={setCurrentView}
       navSections={navSections}
       bottomTabs={bottomTabs}
+      topActionLabel={
+        (role === 'admin' || role === 'super_admin') && currentView === 'adm-safety'
+          ? 'Log Safety Incident'
+          : undefined
+      }
+      onTopAction={() => setSafetyModalTrigger((n) => n + 1)}
     >
       {renderContent()}
     </AppShell>

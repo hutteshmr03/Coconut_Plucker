@@ -1,44 +1,37 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import {
-  View,
-  Text,
+  Alert,
+  Pressable,
+  RefreshControl,
   ScrollView,
   StyleSheet,
-  TouchableOpacity,
-  Image,
-  Modal,
-  Alert,
-  Linking,
-  RefreshControl,
+  Text,
+  View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { COLORS } from '../../theme/colors';
+import { Clock, ShieldCheck, Check, Briefcase } from 'lucide-react-native';
+import { FONTS, useThemeColors } from '../../theme/colors';
 import { professionalAPI, servicesAPI } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
-import { useLanguage } from '../../context/LanguageContext';
-import { getServiceImageSource } from '../../utils/serviceImages';
-import { Card, Badge, PrimaryButton, EmptyState, LoadingSpinner } from '../../components/ui';
+import { getCleanServiceIcon } from '../../utils/serviceImages';
+import {
+  AssignedJobCard,
+  SafetyChecklistModal,
+  CompleteJobModal,
+} from '../../components/AssignedJobCard';
+import { Card, EmptyState, LoadingSpinner, PrimaryButton } from '../../components/ui';
 
-const SAFETY_ITEMS = [
-  'Full-body climbing harness, lanyards, and carabiners inspected for wear',
-  'Safety helmet, non-slip climbing boots, and grip gloves securely worn',
-  'Ground perimeter clear of bystanders, vehicles, and pets',
-  'Trunk condition tested for termite hollows, rot, or high-voltage lines',
-  'Spotter / ground helper briefed on emergency lowering protocol',
-];
-
-export function ProDashboardScreen({ onNavigateJobs }) {
+export function ProDashboardScreen({ onNavigateJobs, onNavigateProfile }) {
+  const c = useThemeColors();
   const { user } = useAuth();
-  const { t } = useLanguage();
   const [profile, setProfile] = useState(null);
   const [bookings, setBookings] = useState([]);
   const [services, setServices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  const [safetyModalBooking, setSafetyModalBooking] = useState(null);
-  const [safetyChecks, setSafetyChecks] = useState({});
-  const [actingId, setActingId] = useState(null);
+  const [safetyBooking, setSafetyBooking] = useState(null);
+  const [completeBooking, setCompleteBooking] = useState(null);
+  const [acting, setActing] = useState(false);
 
   const loadAll = useCallback(async () => {
     try {
@@ -60,54 +53,30 @@ export function ProDashboardScreen({ onNavigateJobs }) {
     loadAll();
   }, [loadAll]);
 
-  const openSafetyModal = (booking) => {
-    setSafetyChecks({});
-    setSafetyModalBooking(booking);
-  };
-
-  const toggleCheck = (idx) => {
-    setSafetyChecks((prev) => ({ ...prev, [idx]: !prev[idx] }));
-  };
-
-  const allChecked = SAFETY_ITEMS.every((_, idx) => !!safetyChecks[idx]);
-
-  const handleConfirmStart = async () => {
-    if (!safetyModalBooking || !allChecked) return;
-    const id = safetyModalBooking.id;
-    setActingId(id);
+  const handleConfirmStart = async (bookingId) => {
+    setActing(true);
     try {
-      await professionalAPI.startBooking(id);
-      setSafetyModalBooking(null);
+      await professionalAPI.startBooking(bookingId);
+      setSafetyBooking(null);
       await loadAll();
     } catch (err) {
       Alert.alert('Could Not Start Job', err.message || 'Please try again.');
     } finally {
-      setActingId(null);
+      setActing(false);
     }
   };
 
-  const handleComplete = (booking) => {
-    Alert.alert(
-      'Mark Job Completed',
-      `Confirm that booking ${booking.booking_number} is safely completed?`,
-      [
-        { text: 'Cancel', style: 'cancel' },
-        {
-          text: 'Complete Job',
-          onPress: async () => {
-            setActingId(booking.id);
-            try {
-              await professionalAPI.completeBooking(booking.id);
-              await loadAll();
-            } catch (err) {
-              Alert.alert('Error', err.message || 'Could not complete job.');
-            } finally {
-              setActingId(null);
-            }
-          },
-        },
-      ]
-    );
+  const handleConfirmComplete = async (bookingId) => {
+    setActing(true);
+    try {
+      await professionalAPI.completeBooking(bookingId);
+      setCompleteBooking(null);
+      await loadAll();
+    } catch (err) {
+      Alert.alert('Error', err.message || 'Could not complete job.');
+    } finally {
+      setActing(false);
+    }
   };
 
   if (loading) {
@@ -115,19 +84,34 @@ export function ProDashboardScreen({ onNavigateJobs }) {
   }
 
   const proStatus = profile?.status || user?.status || 'pending_verification';
-  const activeJobs = bookings.filter((b) => b.status === 'assigned' || b.status === 'in_progress');
+  const activeJobs = bookings.filter(
+    (b) => b.status === 'assigned' || b.status === 'in_progress'
+  );
   const completedJobs = bookings.filter((b) => b.status === 'completed');
+  const skills = Array.isArray(profile?.skills)
+    ? profile.skills.map((s) => (typeof s === 'object' ? s.id : s))
+    : Array.isArray(user?.skills)
+      ? user.skills
+      : [];
 
   return (
     <ScrollView
-      style={styles.page}
+      style={[styles.page, { backgroundColor: c.cream }]}
       contentContainerStyle={styles.content}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadAll(); }} />}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => {
+            setRefreshing(true);
+            loadAll();
+          }}
+        />
+      }
     >
       {/* Verification Status Banner */}
       {proStatus !== 'approved' ? (
         <View style={styles.warnBanner}>
-          <Ionicons name="time-outline" size={20} color="#92400E" />
+          <Clock size={20} color="#92400E" />
           <View style={{ flex: 1 }}>
             <Text style={styles.warnTitle}>
               {proStatus === 'rejected' ? 'Account Not Approved' : 'Verification Pending'}
@@ -141,192 +125,151 @@ export function ProDashboardScreen({ onNavigateJobs }) {
         </View>
       ) : (
         <View style={styles.okBanner}>
-          <Ionicons name="shield-checkmark" size={18} color={COLORS.success} />
+          <ShieldCheck size={18} color={c.success} />
           <Text style={styles.okText}>Verified Active Climber · Ready for Goa dispatch</Text>
         </View>
       )}
 
-      {/* Clean White KPI Stat Grid (no top accent bars) */}
+      {/* Clean White KPI Stat Grid (NO colored top accent bars) */}
       <View style={styles.statGrid}>
-        <View style={styles.statCard}>
-          <Text style={styles.statLabel}>Active Assigned</Text>
-          <Text style={styles.statValue}>{activeJobs.length}</Text>
-          <Text style={styles.statFoot}>assigned & in progress</Text>
+        <View style={[styles.statCard, { backgroundColor: c.paper, borderColor: c.line }]}>
+          <Text style={[styles.statLabel, { color: c.inkSoft }]}>Assigned Jobs</Text>
+          <Text style={[styles.statValue, { color: c.ink }]}>{activeJobs.length}</Text>
+          <Text style={[styles.statFoot, { color: c.inkSoft }]}>ready / in progress</Text>
         </View>
-        <View style={styles.statCard}>
-          <Text style={styles.statLabel}>Completed Jobs</Text>
-          <Text style={styles.statValue}>{completedJobs.length}</Text>
-          <Text style={styles.statFoot}>verified finishes</Text>
+        <View style={[styles.statCard, { backgroundColor: c.paper, borderColor: c.line }]}>
+          <Text style={[styles.statLabel, { color: c.inkSoft }]}>Completed Total</Text>
+          <Text style={[styles.statValue, { color: c.ink }]}>{completedJobs.length}</Text>
+          <Text style={[styles.statFoot, { color: c.inkSoft }]}>verified finishes</Text>
         </View>
-        <View style={styles.statCard}>
-          <Text style={styles.statLabel}>Experience</Text>
-          <Text style={styles.statValue}>{profile?.experience_years || 0} yrs</Text>
-          <Text style={styles.statFoot}>climbing record</Text>
+        <View style={[styles.statCard, { backgroundColor: c.paper, borderColor: c.line }]}>
+          <Text style={[styles.statLabel, { color: c.inkSoft }]}>Experience</Text>
+          <Text style={[styles.statValue, { color: c.ink }]}>
+            {profile?.experience_years || 0} yrs
+          </Text>
+          <Text style={[styles.statFoot, { color: c.inkSoft }]}>climbing record</Text>
         </View>
-        <View style={styles.statCard}>
-          <Text style={styles.statLabel}>Base Taluka</Text>
-          <Text style={[styles.statValue, { fontSize: 17 }]} numberOfLines={1}>
+        <View style={[styles.statCard, { backgroundColor: c.paper, borderColor: c.line }]}>
+          <Text style={[styles.statLabel, { color: c.inkSoft }]}>Primary Taluka</Text>
+          <Text style={[styles.statValue, { color: c.ink, fontSize: 16 }]} numberOfLines={1}>
             {profile?.taluka || user?.taluka || 'North Goa'}
           </Text>
-          <Text style={styles.statFoot}>service zone</Text>
+          <Text style={[styles.statFoot, { color: c.inkSoft }]}>service zone</Text>
         </View>
       </View>
 
-      {/* Active Jobs Queue */}
+      {/* Active Assigned Work Orders */}
       <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>{t('Today’s Assigned Jobs')}</Text>
+        <Text style={[styles.sectionTitle, { color: c.ink }]}>
+          Active Assigned Jobs ({activeJobs.length})
+        </Text>
         {onNavigateJobs && (
-          <TouchableOpacity onPress={onNavigateJobs}>
-            <Text style={styles.linkText}>View All ({bookings.length})</Text>
-          </TouchableOpacity>
+          <Pressable onPress={onNavigateJobs}>
+            <Text style={[styles.linkText, { color: c.teal }]}>
+              View All ({bookings.length})
+            </Text>
+          </Pressable>
         )}
       </View>
 
       {activeJobs.length === 0 ? (
         <EmptyState
-          icon="checkmark-circle-outline"
+          icon={Briefcase}
           title="No active jobs assigned right now"
-          subtitle="When Admin dispatches a booking to you, it will appear here."
+          message="When Admin dispatches a booking to you, it will appear here."
           actionLabel={onNavigateJobs ? 'View Job History' : undefined}
           onAction={onNavigateJobs}
         />
       ) : (
-        activeJobs.map((job) => {
-          const svc = services.find((s) => s.id === job.service_id);
-          const isWorking = job.status === 'in_progress';
-          const isUrgent = job.booking_type === 'urgent';
-          return (
-            <Card key={job.id} style={styles.jobCard}>
-              <View style={styles.jobTop}>
-                <Image source={getServiceImageSource(svc || { name: job.service_name })} style={styles.thumb} />
-                <View style={{ flex: 1 }}>
-                  <View style={styles.badgeRow}>
-                    <Text style={styles.jobNum}>{job.booking_number}</Text>
-                    <Badge status={job.status} />
-                    {isUrgent && (
-                      <View style={styles.urgentTag}>
-                        <Text style={styles.urgentText}>⚡ URGENT</Text>
-                      </View>
-                    )}
-                  </View>
-                  <Text style={styles.svcName}>{svc?.name || job.service_name || 'Tree Care Service'}</Text>
-                  <Text style={styles.metaLine}>
-                    {job.scheduled_date} · {job.scheduled_time_slot}
-                  </Text>
-                </View>
-              </View>
-
-              <View style={styles.detailBox}>
-                <View style={styles.detailRow}>
-                  <Ionicons name="person-outline" size={14} color={COLORS.inkSoft} />
-                  <Text style={styles.detailText}>
-                    {job.customer_name || 'Customer'}
-                    {job.customer_phone ? ` · ${job.customer_phone}` : ''}
-                  </Text>
-                  {job.customer_phone && (
-                    <TouchableOpacity
-                      style={styles.callBtn}
-                      onPress={() => Linking.openURL(`tel:${job.customer_phone}`)}
-                    >
-                      <Ionicons name="call" size={13} color={COLORS.teal} />
-                      <Text style={styles.callBtnText}>Call</Text>
-                    </TouchableOpacity>
-                  )}
-                </View>
-                <View style={styles.detailRow}>
-                  <Ionicons name="location-outline" size={14} color={COLORS.inkSoft} />
-                  <Text style={styles.detailText}>
-                    {job.address || 'Address provided'}, {job.taluka} · {job.quantity || 1} units
-                  </Text>
-                </View>
-              </View>
-
-              <View style={styles.actionsRow}>
-                {!isWorking ? (
-                  <PrimaryButton
-                    title="Start Job (Safety Check)"
-                    variant="teal"
-                    loading={actingId === job.id}
-                    onPress={() => openSafetyModal(job)}
-                    style={{ flex: 1 }}
-                  />
-                ) : (
-                  <PrimaryButton
-                    title="Mark Job Completed"
-                    variant="navy"
-                    loading={actingId === job.id}
-                    onPress={() => handleComplete(job)}
-                    style={{ flex: 1 }}
-                  />
-                )}
-              </View>
-            </Card>
-          );
-        })
+        activeJobs.map((job) => (
+          <AssignedJobCard
+            key={job.id}
+            booking={job}
+            service={services.find((s) => s.id === job.service_id)}
+            onStartJob={(bk) => setSafetyBooking(bk)}
+            onCompleteJob={(bk) => setCompleteBooking(bk)}
+          />
+        ))
       )}
 
-      {/* Pre-Climb Safety Verification Checklist Modal */}
-      <Modal
-        visible={!!safetyModalBooking}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setSafetyModalBooking(null)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={styles.modalBox}>
-            <View style={styles.modalHeader}>
-              <Ionicons name="shield-checkmark" size={20} color={COLORS.teal} />
-              <Text style={styles.modalTitle}>Pre-Climb Safety Verification</Text>
-            </View>
-            <Text style={styles.modalSub}>
-              Complete all 5 mandatory checks before climbing for{' '}
-              <Text style={{ fontWeight: '800' }}>{safetyModalBooking?.booking_number}</Text>.
-            </Text>
-
-            <ScrollView style={{ maxHeight: 320 }}>
-              {SAFETY_ITEMS.map((item, idx) => {
-                const checked = !!safetyChecks[idx];
-                return (
-                  <TouchableOpacity
-                    key={idx}
-                    style={[styles.checkRow, checked && styles.checkRowActive]}
-                    onPress={() => toggleCheck(idx)}
-                  >
-                    <View style={[styles.checkbox, checked && styles.checkboxChecked]}>
-                      {checked && <Ionicons name="checkmark" size={14} color="#FFF" />}
-                    </View>
-                    <Text style={styles.checkLabel}>{item}</Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
-
-            <View style={styles.modalActions}>
-              <PrimaryButton
-                title="Cancel"
-                variant="ghost"
-                onPress={() => setSafetyModalBooking(null)}
-                style={{ flex: 1 }}
-              />
-              <PrimaryButton
-                title="Confirm Safety & Start"
-                variant="teal"
-                disabled={!allChecked}
-                loading={actingId === safetyModalBooking?.id}
-                onPress={handleConfirmStart}
-                style={{ flex: 1.4 }}
-              />
-            </View>
+      {/* Safety & Capabilities Card matching ProfessionalDashboard.jsx lines 121-179 */}
+      <Card style={{ marginTop: 8 }}>
+        <View style={[styles.kpiLine, { borderBottomColor: c.line }]}>
+          <Text style={[styles.kpiLbl, { color: c.inkSoft }]}>Safety Certification</Text>
+          <Text style={[styles.kpiVal, { color: c.ink }]}>
+            {profile?.safety_cert || 'Certified Master Climber (Govt. CPCRI)'}
+          </Text>
+        </View>
+        <View style={[styles.kpiLine, { borderBottomColor: c.line }]}>
+          <Text style={[styles.kpiLbl, { color: c.inkSoft }]}>Climbing Experience</Text>
+          <Text style={[styles.kpiVal, { color: c.ink }]}>
+            {profile?.experience_years || 5} years
+          </Text>
+        </View>
+        <View style={[styles.kpiLine, { borderBottomColor: c.line }]}>
+          <Text style={[styles.kpiLbl, { color: c.inkSoft }]}>Primary Taluka</Text>
+          <Text style={[styles.kpiVal, { color: c.ink }]}>
+            {profile?.taluka || user?.taluka || 'North Goa'}
+          </Text>
+        </View>
+        <View style={[styles.kpiLine, { borderBottomWidth: 0 }]}>
+          <Text style={[styles.kpiLbl, { color: c.inkSoft }]}>Accident Insurance</Text>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+            <Check size={14} color={c.success} strokeWidth={3} />
+            <Text style={[styles.kpiVal, { color: c.success }]}>Active Platform Cover</Text>
           </View>
         </View>
-      </Modal>
+
+        <Text style={[styles.capHeading, { color: c.inkSoft }]}>
+          ACTIVE SERVICE CAPABILITIES
+        </Text>
+        <View style={styles.capWrap}>
+          {skills.map((sid) => {
+            const svc = services.find((x) => x.id === sid);
+            if (!svc) return null;
+            return (
+              <View
+                key={sid}
+                style={[styles.capChip, { backgroundColor: c.cream, borderColor: c.line }]}
+              >
+                <Text style={[styles.capTxt, { color: c.ink }]}>
+                  {getCleanServiceIcon(svc)} {svc.name}
+                </Text>
+              </View>
+            );
+          })}
+        </View>
+
+        {onNavigateProfile && (
+          <PrimaryButton
+            title="Manage Profile & Skills"
+            variant="ghost"
+            onPress={onNavigateProfile}
+            style={{ marginTop: 14, width: '100%' }}
+          />
+        )}
+      </Card>
+
+      <SafetyChecklistModal
+        booking={safetyBooking}
+        onClose={() => setSafetyBooking(null)}
+        onConfirm={handleConfirmStart}
+        loading={acting}
+      />
+
+      <CompleteJobModal
+        booking={completeBooking}
+        onClose={() => setCompleteBooking(null)}
+        onConfirm={handleConfirmComplete}
+        loading={acting}
+      />
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: COLORS.cream },
-  content: { padding: 14, paddingBottom: 32 },
+  page: { flex: 1 },
+  content: { padding: 18, paddingBottom: 80 },
   warnBanner: {
     flexDirection: 'row',
     gap: 10,
@@ -337,8 +280,8 @@ const styles = StyleSheet.create({
     padding: 12,
     marginBottom: 14,
   },
-  warnTitle: { fontSize: 13.5, fontWeight: '800', color: '#92400E' },
-  warnSub: { fontSize: 12, color: '#92400E', marginTop: 2, lineHeight: 17 },
+  warnTitle: { fontSize: 13.5, fontFamily: FONTS.bodyBold, color: '#92400E' },
+  warnSub: { fontSize: 12, fontFamily: FONTS.body, color: '#92400E', marginTop: 2 },
   okBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -351,102 +294,43 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     marginBottom: 14,
   },
-  okText: { fontSize: 12.5, fontWeight: '700', color: '#166534' },
-  statGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-    marginBottom: 18,
-  },
+  okText: { fontSize: 12.5, fontFamily: FONTS.bodyBold, color: '#166534' },
+  statGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 18 },
   statCard: {
     width: '48.2%',
-    backgroundColor: COLORS.paper,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: COLORS.line,
     padding: 14,
   },
-  statLabel: { fontSize: 11.5, fontWeight: '700', color: COLORS.inkSoft, textTransform: 'uppercase' },
-  statValue: { fontSize: 22, fontWeight: '800', color: COLORS.ink, marginTop: 4 },
-  statFoot: { fontSize: 11.5, color: COLORS.inkSoft, marginTop: 2 },
-  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
-  sectionTitle: { fontSize: 16, fontWeight: '800', color: COLORS.ink },
-  linkText: { fontSize: 13, fontWeight: '700', color: COLORS.teal },
-  jobCard: { marginBottom: 12 },
-  jobTop: { flexDirection: 'row', gap: 12, alignItems: 'center', marginBottom: 10 },
-  thumb: { width: 52, height: 52, borderRadius: 10, borderWidth: 1, borderColor: COLORS.line },
-  badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 3 },
-  jobNum: { fontSize: 12, fontWeight: '800', color: COLORS.teal },
-  urgentTag: { backgroundColor: '#FEE2E2', paddingHorizontal: 6, paddingVertical: 2, borderRadius: 5 },
-  urgentText: { fontSize: 10, fontWeight: '800', color: COLORS.danger },
-  svcName: { fontSize: 15, fontWeight: '800', color: COLORS.ink },
-  metaLine: { fontSize: 12, color: COLORS.inkSoft, marginTop: 2 },
-  detailBox: {
-    backgroundColor: COLORS.cream,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: COLORS.line,
-    padding: 10,
-    gap: 6,
+  statLabel: { fontSize: 11, fontFamily: FONTS.bodyBold, textTransform: 'uppercase' },
+  statValue: { fontSize: 22, fontFamily: FONTS.monoBold, marginTop: 4 },
+  statFoot: { fontSize: 11.5, fontFamily: FONTS.body, marginTop: 2 },
+  sectionHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
     marginBottom: 10,
   },
-  detailRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  detailText: { flex: 1, fontSize: 12.5, color: COLORS.ink },
-  callBtn: {
+  sectionTitle: { fontSize: 16, fontFamily: FONTS.display },
+  linkText: { fontSize: 13, fontFamily: FONTS.bodyBold },
+  kpiLine: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
-    gap: 4,
-    backgroundColor: COLORS.tealPale,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  callBtnText: { fontSize: 11.5, fontWeight: '800', color: COLORS.teal },
-  actionsRow: { flexDirection: 'row', gap: 8 },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: 'rgba(8,26,40,0.58)',
-    justifyContent: 'flex-end',
-  },
-  modalBox: {
-    backgroundColor: COLORS.paper,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 18,
-    paddingBottom: 28,
-  },
-  modalHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
-  modalTitle: { fontSize: 17, fontWeight: '800', color: COLORS.ink },
-  modalSub: { fontSize: 13, color: COLORS.inkSoft, marginBottom: 12 },
-  checkRow: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
+    paddingVertical: 10,
+    borderBottomWidth: 1,
     gap: 10,
-    padding: 11,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: COLORS.line,
-    backgroundColor: COLORS.cream,
+  },
+  kpiLbl: { fontSize: 13, fontFamily: FONTS.body },
+  kpiVal: { fontSize: 13, fontFamily: FONTS.bodyBold, flexShrink: 1, textAlign: 'right' },
+  capHeading: {
+    fontSize: 11,
+    fontFamily: FONTS.bodyBold,
+    letterSpacing: 0.5,
+    marginTop: 14,
     marginBottom: 8,
   },
-  checkRowActive: {
-    borderColor: COLORS.teal,
-    backgroundColor: '#EDF7F5',
-  },
-  checkbox: {
-    width: 20,
-    height: 20,
-    borderRadius: 5,
-    borderWidth: 1.5,
-    borderColor: COLORS.inkSoft,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 1,
-  },
-  checkboxChecked: {
-    backgroundColor: COLORS.teal,
-    borderColor: COLORS.teal,
-  },
-  checkLabel: { flex: 1, fontSize: 12.5, color: COLORS.ink, lineHeight: 18 },
-  modalActions: { flexDirection: 'row', gap: 10, marginTop: 12 },
+  capWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  capChip: { borderWidth: 1, borderRadius: 20, paddingHorizontal: 12, paddingVertical: 5 },
+  capTxt: { fontSize: 12, fontFamily: FONTS.bodySemi },
 });

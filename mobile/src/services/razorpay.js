@@ -35,7 +35,7 @@ export async function openNativeRazorpay({
       contact: customerPhone ? String(customerPhone).replace(/\D/g, '').slice(-10) : '',
       name: customerName || '',
     },
-    theme: { color: '#0D9488' },
+    theme: { color: '#1F8A82' },
   };
 
   const result = await RazorpayCheckout.open(options);

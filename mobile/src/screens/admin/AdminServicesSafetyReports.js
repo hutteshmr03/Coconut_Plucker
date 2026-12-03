@@ -1,27 +1,39 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import {
-  View,
-  Text,
-  ScrollView,
+  Alert,
   FlatList,
-  StyleSheet,
-  TouchableOpacity,
   Image,
   Modal,
-  Switch,
-  Alert,
+  Pressable,
   RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { COLORS } from '../../theme/colors';
+import {
+  Plus,
+  Edit2,
+  Power,
+  Trash2,
+  ShieldCheck,
+  CheckCircle,
+} from 'lucide-react-native';
+import { FONTS, useThemeColors } from '../../theme/colors';
 import { servicesAPI, adminAPI } from '../../services/api';
 import { getServiceImageSource, normalizeTaluka } from '../../utils/serviceImages';
-import { Card, Badge, PrimaryButton, InputField, EmptyState, LoadingSpinner } from '../../components/ui';
+import {
+  Badge,
+  Card,
+  EmptyState,
+  InputField,
+  LoadingSpinner,
+  PrimaryButton,
+} from '../../components/ui';
 
-// =========================================================================
-// 1. AdminServicesScreen
-// =========================================================================
 export function AdminServicesScreen() {
+  const c = useThemeColors();
   const [services, setServices] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -128,44 +140,53 @@ export function AdminServicesScreen() {
   if (loading) return <LoadingSpinner label="Loading service catalog..." />;
 
   return (
-    <View style={styles.page}>
-      <View style={styles.topRowBar}>
-        <Text style={styles.heading}>Service Management</Text>
-        <PrimaryButton title="+ Add Service" variant="teal" size="sm" onPress={openAdd} />
+    <View style={[styles.page, { backgroundColor: c.cream }]}>
+      <View style={[styles.topRowBar, { borderBottomColor: c.line }]}>
+        <Text style={[styles.heading, { color: c.ink }]}>Service Management</Text>
+        <PrimaryButton title="Add New Service" variant="primary" size="sm" icon={Plus} onPress={openAdd} />
       </View>
 
       <FlatList
         data={services}
         keyExtractor={(item) => String(item.id)}
         contentContainerStyle={styles.listPad}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadServices(); }} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              loadServices();
+            }}
+          />
+        }
         renderItem={({ item: svc }) => (
           <Card style={styles.cardGap}>
             <View style={styles.svcRow}>
-              <Image source={getServiceImageSource(svc)} style={styles.thumb} />
+              <Image source={getServiceImageSource(svc)} style={[styles.thumb, { borderColor: c.line }]} />
               <View style={{ flex: 1 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                  <Text style={styles.svcName}>{svc.name}</Text>
+                  <Text style={[styles.svcName, { color: c.ink }]}>{svc.name}</Text>
                   <Badge status={svc.status === 'active' ? 'active' : 'inactive'} />
                 </View>
-                <Text style={styles.svcPrice}>
+                <Text style={[styles.svcPrice, { color: c.teal }]}>
                   ₹{Number(svc.base_rate || 0).toFixed(2)} / {svc.unit || 'tree'} ·{' '}
                   {svc.requires_height_category ? 'Height tier enabled' : 'Flat rate'}
                 </Text>
               </View>
             </View>
             <View style={styles.btnRow}>
-              <PrimaryButton title="Edit" variant="ghost" size="sm" onPress={() => openEdit(svc)} style={{ flex: 1 }} />
+              <PrimaryButton title="Edit" variant="ghost" size="sm" icon={Edit2} onPress={() => openEdit(svc)} style={{ flex: 1 }} />
               <PrimaryButton
                 title={svc.status === 'active' ? 'Disable' : 'Activate'}
-                variant={svc.status === 'active' ? 'navy' : 'teal'}
+                variant={svc.status === 'active' ? 'navy' : 'primary'}
                 size="sm"
+                icon={Power}
                 onPress={() => handleToggleStatus(svc)}
                 style={{ flex: 1 }}
               />
-              <TouchableOpacity style={styles.trashBtn} onPress={() => handleDelete(svc)}>
-                <Ionicons name="trash-outline" size={18} color={COLORS.danger} />
-              </TouchableOpacity>
+              <Pressable style={[styles.trashBtn, { borderColor: c.line }]} onPress={() => handleDelete(svc)}>
+                <Trash2 size={16} color={c.danger} />
+              </Pressable>
             </View>
           </Card>
         )}
@@ -173,25 +194,25 @@ export function AdminServicesScreen() {
 
       <Modal visible={modalOpen} transparent animationType="slide" onRequestClose={() => setModalOpen(false)}>
         <View style={styles.modalBackdrop}>
-          <View style={styles.modalBox}>
-            <Text style={styles.modalTitle}>{editing ? 'Edit Service' : 'Add New Service'}</Text>
+          <View style={[styles.modalBox, { backgroundColor: c.paper }]}>
+            <Text style={[styles.modalTitle, { color: c.ink }]}>{editing ? 'Edit Service' : 'Add New Service'}</Text>
             <ScrollView style={{ maxHeight: 400 }}>
-              <InputField label="Service Name" value={name} onChangeText={setName} placeholder="Coconut Plucking" />
-              <InputField label="Unit Label" value={unit} onChangeText={setUnit} placeholder="per tree" />
-              <InputField label="Base Rate (₹)" value={baseRate} onChangeText={setBaseRate} keyboardType="numeric" />
+              <InputField label="Service Name" value={name} onChangeText={setName} placeholder="Coconut Plucking" required />
+              <InputField label="Unit Label" value={unit} onChangeText={setUnit} placeholder="per tree" required />
+              <InputField label="Base Rate (₹)" value={baseRate} onChangeText={setBaseRate} keyboardType="numeric" required />
               <InputField label="Description" value={description} onChangeText={setDescription} multiline />
               <View style={styles.switchRow}>
-                <Text style={styles.switchLabel}>Requires Height Category Multiplier</Text>
+                <Text style={[styles.switchLabel, { color: c.ink }]}>Requires Height Category Multiplier</Text>
                 <Switch
                   value={requiresHeight}
                   onValueChange={setRequiresHeight}
-                  trackColor={{ true: COLORS.teal, false: COLORS.line }}
+                  trackColor={{ true: c.teal, false: c.line }}
                 />
               </View>
             </ScrollView>
             <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
               <PrimaryButton title="Cancel" variant="ghost" onPress={() => setModalOpen(false)} style={{ flex: 1 }} />
-              <PrimaryButton title="Save Service" variant="teal" loading={saving} onPress={handleSave} style={{ flex: 1.4 }} />
+              <PrimaryButton title="Save Service" variant="primary" loading={saving} onPress={handleSave} style={{ flex: 1.4 }} />
             </View>
           </View>
         </View>
@@ -200,10 +221,8 @@ export function AdminServicesScreen() {
   );
 }
 
-// =========================================================================
-// 2. AdminSafetyScreen
-// =========================================================================
-export function AdminSafetyScreen() {
+export function AdminSafetyScreen({ openLogTrigger = 0 }) {
+  const c = useThemeColors();
   const [incidents, setIncidents] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -214,6 +233,10 @@ export function AdminSafetyScreen() {
   const [reportedBy, setReportedBy] = useState('Field Supervisor');
   const [desc, setDesc] = useState('');
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (openLogTrigger > 0) setShowLog(true);
+  }, [openLogTrigger]);
 
   const loadIncidents = useCallback(async () => {
     try {
@@ -268,58 +291,73 @@ export function AdminSafetyScreen() {
 
   return (
     <ScrollView
-      style={styles.page}
+      style={[styles.page, { backgroundColor: c.cream }]}
       contentContainerStyle={styles.scrollPad}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadIncidents(); }} />}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => {
+            setRefreshing(true);
+            loadIncidents();
+          }}
+        />
+      }
     >
-      {/* Clean White KPI Stat Cards (no colored top accent bars) */}
+      {/* Clean White KPI Cards (no colored top borders) */}
       <View style={styles.statGrid}>
-        <View style={styles.statCard}>
-          <Text style={styles.statLabel}>Safety Compliance</Text>
-          <Text style={styles.statValue}>100%</Text>
-          <Text style={styles.statFoot}>pre-climb checklists verified</Text>
+        <View style={[styles.statCard, { backgroundColor: c.paper, borderColor: c.line }]}>
+          <Text style={[styles.statLabel, { color: c.inkSoft }]}>Safety Compliance</Text>
+          <Text style={[styles.statValue, { color: c.ink }]}>100%</Text>
+          <Text style={[styles.statFoot, { color: c.inkSoft }]}>pre-climb checklists verified</Text>
         </View>
-        <View style={styles.statCard}>
-          <Text style={styles.statLabel}>Open Action Items</Text>
-          <Text style={styles.statValue}>{openCount}</Text>
-          <Text style={styles.statFoot}>requires operational review</Text>
+        <View style={[styles.statCard, { backgroundColor: c.paper, borderColor: c.line }]}>
+          <Text style={[styles.statLabel, { color: c.inkSoft }]}>Open Safety Action Items</Text>
+          <Text style={[styles.statValue, { color: c.ink }]}>{openCount}</Text>
+          <Text style={[styles.statFoot, { color: c.inkSoft }]}>requires operational review</Text>
         </View>
-        <View style={styles.statCard}>
-          <Text style={styles.statLabel}>Resolved Audits</Text>
-          <Text style={styles.statValue}>{resolvedCount}</Text>
-          <Text style={styles.statFoot}>gear swaps & logs</Text>
+        <View style={[styles.statCard, { backgroundColor: c.paper, borderColor: c.line }]}>
+          <Text style={[styles.statLabel, { color: c.inkSoft }]}>Resolved Audits</Text>
+          <Text style={[styles.statValue, { color: c.ink }]}>{resolvedCount}</Text>
+          <Text style={[styles.statFoot, { color: c.inkSoft }]}>gear swaps & near-miss logs</Text>
         </View>
-        <View style={styles.statCard}>
-          <Text style={styles.statLabel}>Zero Injury Days</Text>
-          <Text style={styles.statValue}>184</Text>
-          <Text style={styles.statFoot}>consecutive safe climbs</Text>
+        <View style={[styles.statCard, { backgroundColor: c.paper, borderColor: c.line }]}>
+          <Text style={[styles.statLabel, { color: c.inkSoft }]}>Zero Injury Days</Text>
+          <Text style={[styles.statValue, { color: c.ink }]}>184</Text>
+          <Text style={[styles.statFoot, { color: c.inkSoft }]}>consecutive safe climbs</Text>
         </View>
       </View>
 
       <View style={styles.topRowInline}>
-        <Text style={styles.heading}>Safety Incidents</Text>
-        <PrimaryButton title="+ Log Incident" variant="danger" size="sm" onPress={() => setShowLog(true)} />
+        <Text style={[styles.heading, { color: c.ink }]}>Safety Incidents</Text>
+        <PrimaryButton title="Log Safety Incident" variant="danger" size="sm" icon={Plus} onPress={() => setShowLog(true)} />
       </View>
 
       {incidents.length === 0 ? (
-        <EmptyState icon="shield-checkmark-outline" title="No incidents logged" subtitle="Zero active safety alerts across Goa." />
+        <EmptyState
+          icon={ShieldCheck}
+          title="No incidents logged"
+          message="Zero active safety alerts across Goa."
+        />
       ) : (
         incidents.map((inc) => (
           <Card key={inc.id} style={styles.cardGap}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-              <Text style={styles.svcName}>{inc.type}</Text>
+              <Text style={[styles.svcName, { color: c.ink }]}>{inc.type}</Text>
               <View style={{ flexDirection: 'row', gap: 6 }}>
                 <Badge status={inc.severity === 'high' ? 'rejected' : inc.severity === 'medium' ? 'pending' : 'inactive'} />
                 <Badge status={inc.status} />
               </View>
             </View>
-            <Text style={styles.metaSmall}>Reported by: {inc.reported_by_name}</Text>
-            <Text style={styles.incDesc}>{inc.description}</Text>
+            <Text style={[styles.metaSmall, { color: c.inkSoft }]}>
+              Reported by: {inc.reported_by_name}
+            </Text>
+            <Text style={[styles.incDesc, { color: c.ink }]}>{inc.description}</Text>
             {inc.status === 'open' && (
               <PrimaryButton
                 title="Mark Resolved"
-                variant="teal"
+                variant="primary"
                 size="sm"
+                icon={CheckCircle}
                 onPress={() => handleResolve(inc)}
                 style={{ marginTop: 10 }}
               />
@@ -330,22 +368,25 @@ export function AdminSafetyScreen() {
 
       <Modal visible={showLog} transparent animationType="slide" onRequestClose={() => setShowLog(false)}>
         <View style={styles.modalBackdrop}>
-          <View style={styles.modalBox}>
-            <Text style={styles.modalTitle}>Log Safety Incident / Audit</Text>
+          <View style={[styles.modalBox, { backgroundColor: c.paper }]}>
+            <Text style={[styles.modalTitle, { color: c.ink }]}>Log Safety Incident / Audit</Text>
             <InputField label="Classification / Type" value={type} onChangeText={setType} />
             <InputField label="Reported By" value={reportedBy} onChangeText={setReportedBy} />
-            <Text style={styles.fieldLbl}>Severity</Text>
+            <Text style={[styles.fieldLbl, { color: c.ink }]}>Severity</Text>
             <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
               {['low', 'medium', 'high'].map((sev) => (
-                <TouchableOpacity
+                <Pressable
                   key={sev}
-                  style={[styles.sevChip, severity === sev && styles.sevChipActive]}
+                  style={[
+                    styles.sevChip,
+                    { borderColor: severity === sev ? c.navy : c.line, backgroundColor: severity === sev ? c.navy : c.cream },
+                  ]}
                   onPress={() => setSeverity(sev)}
                 >
-                  <Text style={[styles.sevText, severity === sev && styles.sevTextActive]}>
+                  <Text style={[styles.sevText, { color: severity === sev ? '#FFF' : c.inkSoft }]}>
                     {sev.toUpperCase()}
                   </Text>
-                </TouchableOpacity>
+                </Pressable>
               ))}
             </View>
             <InputField label="Description & Corrective Action" value={desc} onChangeText={setDesc} multiline />
@@ -360,10 +401,8 @@ export function AdminSafetyScreen() {
   );
 }
 
-// =========================================================================
-// 3. AdminReportsScreen
-// =========================================================================
 export function AdminReportsScreen() {
+  const c = useThemeColors();
   const [bookings, setBookings] = useState([]);
   const [services, setServices] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -408,63 +447,81 @@ export function AdminReportsScreen() {
 
   return (
     <ScrollView
-      style={styles.page}
+      style={[styles.page, { backgroundColor: c.cream }]}
       contentContainerStyle={styles.scrollPad}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadReports(); }} />}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => {
+            setRefreshing(true);
+            loadReports();
+          }}
+        />
+      }
     >
       <Card style={styles.cardGap}>
-        <Text style={styles.heading}>Platform Performance Summary</Text>
+        <Text style={[styles.heading, { color: c.ink }]}>Platform Performance Summary</Text>
         <View style={styles.summaryGrid}>
-          <View style={styles.sumCell}>
-            <Text style={styles.sumLbl}>Realized Revenue</Text>
-            <Text style={styles.sumVal}>₹{Math.round(realizedRev).toLocaleString('en-IN')}</Text>
+          <View style={[styles.sumCell, { backgroundColor: c.cream, borderColor: c.line }]}>
+            <Text style={[styles.sumLbl, { color: c.inkSoft }]}>Realized Revenue</Text>
+            <Text style={[styles.sumVal, { color: c.ink }]}>
+              ₹{Math.round(realizedRev).toLocaleString('en-IN')}
+            </Text>
           </View>
-          <View style={styles.sumCell}>
-            <Text style={styles.sumLbl}>Active Pipeline</Text>
-            <Text style={styles.sumVal}>₹{Math.round(pipelineRev).toLocaleString('en-IN')}</Text>
+          <View style={[styles.sumCell, { backgroundColor: c.cream, borderColor: c.line }]}>
+            <Text style={[styles.sumLbl, { color: c.inkSoft }]}>Active Pipeline</Text>
+            <Text style={[styles.sumVal, { color: c.ink }]}>
+              ₹{Math.round(pipelineRev).toLocaleString('en-IN')}
+            </Text>
           </View>
-          <View style={styles.sumCell}>
-            <Text style={styles.sumLbl}>Completion Rate</Text>
-            <Text style={styles.sumVal}>
+          <View style={[styles.sumCell, { backgroundColor: c.cream, borderColor: c.line }]}>
+            <Text style={[styles.sumLbl, { color: c.inkSoft }]}>Completion Rate</Text>
+            <Text style={[styles.sumVal, { color: c.ink }]}>
               {bookings.length ? `${Math.round((completed.length / bookings.length) * 100)}%` : '0%'}
             </Text>
           </View>
-          <View style={styles.sumCell}>
-            <Text style={styles.sumLbl}>Active Services</Text>
-            <Text style={styles.sumVal}>{services.filter((s) => s.status === 'active').length}</Text>
+          <View style={[styles.sumCell, { backgroundColor: c.cream, borderColor: c.line }]}>
+            <Text style={[styles.sumLbl, { color: c.inkSoft }]}>Active Services</Text>
+            <Text style={[styles.sumVal, { color: c.ink }]}>
+              {services.filter((s) => s.status === 'active').length}
+            </Text>
           </View>
         </View>
       </Card>
 
       <Card style={styles.cardGap}>
-        <Text style={styles.heading}>Monthly Platform Revenue Growth</Text>
-        <Text style={styles.subSmall}>Total billed value from completed harvesting & tree care bookings.</Text>
+        <Text style={[styles.heading, { color: c.ink }]}>Monthly Platform Revenue Growth</Text>
+        <Text style={[styles.subSmall, { color: c.inkSoft }]}>
+          Total billed value from completed harvesting & tree care bookings.
+        </Text>
         {months.map((m, i) => {
           const pct = Math.round((revenues[i] / maxRev) * 100);
           return (
             <View key={m} style={styles.barRow}>
-              <Text style={styles.barLbl}>{m}</Text>
-              <View style={styles.barTrack}>
-                <View style={[styles.barGold, { width: `${pct}%` }]} />
+              <Text style={[styles.barLbl, { color: c.ink }]}>{m}</Text>
+              <View style={[styles.barTrack, { backgroundColor: c.creamDark }]}>
+                <View style={[styles.barGold, { backgroundColor: c.gold, width: `${pct}%` }]} />
               </View>
-              <Text style={styles.barVal}>₹{revenues[i].toLocaleString('en-IN')}</Text>
+              <Text style={[styles.barVal, { color: c.ink }]}>₹{revenues[i].toLocaleString('en-IN')}</Text>
             </View>
           );
         })}
       </Card>
 
       <Card>
-        <Text style={styles.heading}>Service Demand by Taluka</Text>
-        <Text style={styles.subSmall}>Geographic distribution of customer bookings across Goa.</Text>
+        <Text style={[styles.heading, { color: c.ink }]}>Service Demand by Taluka</Text>
+        <Text style={[styles.subSmall, { color: c.inkSoft }]}>
+          Geographic distribution of customer bookings across Goa.
+        </Text>
         {Object.entries(talukaCounts).map(([tName, cnt]) => {
           const pct = Math.round((cnt / maxTaluka) * 100);
           return (
             <View key={tName} style={styles.barRow}>
-              <Text style={styles.barLbl}>{tName}</Text>
-              <View style={styles.barTrack}>
-                <View style={[styles.barTeal, { width: `${pct}%` }]} />
+              <Text style={[styles.barLbl, { color: c.ink }]}>{tName}</Text>
+              <View style={[styles.barTrack, { backgroundColor: c.creamDark }]}>
+                <View style={[styles.barTeal, { backgroundColor: c.teal, width: `${pct}%` }]} />
               </View>
-              <Text style={styles.barVal}>{cnt} jobs</Text>
+              <Text style={[styles.barVal, { color: c.ink }]}>{cnt} bookings</Text>
             </View>
           );
         })}
@@ -474,86 +531,50 @@ export function AdminReportsScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: COLORS.cream },
-  scrollPad: { padding: 14, paddingBottom: 32 },
-  listPad: { padding: 14, paddingBottom: 32 },
+  page: { flex: 1 },
+  scrollPad: { padding: 18, paddingBottom: 80 },
+  listPad: { padding: 18, paddingBottom: 80 },
   topRowBar: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 14,
+    paddingHorizontal: 18,
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.line,
   },
   topRowInline: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
-  heading: { fontSize: 16, fontWeight: '800', color: COLORS.ink },
-  subSmall: { fontSize: 12, color: COLORS.inkSoft, marginBottom: 12, marginTop: 2 },
+  heading: { fontSize: 16.5, fontFamily: FONTS.display },
+  subSmall: { fontSize: 12.5, fontFamily: FONTS.body, marginBottom: 12, marginTop: 2 },
   cardGap: { marginBottom: 12 },
   svcRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
-  thumb: { width: 46, height: 46, borderRadius: 8, borderWidth: 1, borderColor: COLORS.line },
-  svcName: { fontSize: 14.5, fontWeight: '800', color: COLORS.ink },
-  svcPrice: { fontSize: 12, color: COLORS.teal, fontWeight: '700', marginTop: 2 },
+  thumb: { width: 46, height: 46, borderRadius: 8, borderWidth: 1 },
+  svcName: { fontSize: 14.5, fontFamily: FONTS.display },
+  svcPrice: { fontSize: 12.5, fontFamily: FONTS.monoSemi, marginTop: 2 },
   btnRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
-  trashBtn: {
-    padding: 8,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: COLORS.line,
-    backgroundColor: '#FEF2F2',
-  },
-  switchRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 10,
-  },
-  switchLabel: { fontSize: 13.5, fontWeight: '700', color: COLORS.ink, flex: 1 },
+  trashBtn: { padding: 8, borderRadius: 8, borderWidth: 1, backgroundColor: '#FEF2F2' },
+  switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10 },
+  switchLabel: { fontSize: 13.5, fontFamily: FONTS.bodyBold, flex: 1 },
   statGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 16 },
-  statCard: {
-    width: '48.2%',
-    backgroundColor: COLORS.paper,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: COLORS.line,
-    padding: 13,
-  },
-  statLabel: { fontSize: 11, fontWeight: '700', color: COLORS.inkSoft, textTransform: 'uppercase' },
-  statValue: { fontSize: 21, fontWeight: '800', color: COLORS.ink, marginTop: 4 },
-  statFoot: { fontSize: 11.5, color: COLORS.inkSoft, marginTop: 2 },
-  metaSmall: { fontSize: 12, color: COLORS.inkSoft, marginBottom: 4 },
-  incDesc: { fontSize: 13, color: COLORS.ink, lineHeight: 19 },
-  fieldLbl: { fontSize: 13, fontWeight: '700', color: COLORS.ink, marginBottom: 6 },
-  sevChip: {
-    flex: 1,
-    paddingVertical: 8,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: COLORS.line,
-    alignItems: 'center',
-    backgroundColor: COLORS.cream,
-  },
-  sevChipActive: { backgroundColor: COLORS.navy, borderColor: COLORS.navy },
-  sevText: { fontSize: 12, fontWeight: '800', color: COLORS.inkSoft },
-  sevTextActive: { color: '#FFF' },
+  statCard: { width: '48.2%', borderRadius: 12, borderWidth: 1, padding: 13 },
+  statLabel: { fontSize: 11, fontFamily: FONTS.bodyBold, textTransform: 'uppercase' },
+  statValue: { fontSize: 21, fontFamily: FONTS.monoBold, marginTop: 4 },
+  statFoot: { fontSize: 11.5, fontFamily: FONTS.body, marginTop: 2 },
+  metaSmall: { fontSize: 12, fontFamily: FONTS.body, marginBottom: 4 },
+  incDesc: { fontSize: 13, fontFamily: FONTS.body, lineHeight: 19 },
+  fieldLbl: { fontSize: 13, fontFamily: FONTS.bodyBold, marginBottom: 6 },
+  sevChip: { flex: 1, paddingVertical: 8, borderRadius: 8, borderWidth: 1, alignItems: 'center' },
+  sevText: { fontSize: 12, fontFamily: FONTS.bodyBold },
   summaryGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 12 },
-  sumCell: {
-    width: '48%',
-    backgroundColor: COLORS.cream,
-    padding: 12,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: COLORS.line,
-  },
-  sumLbl: { fontSize: 11.5, color: COLORS.inkSoft, fontWeight: '700' },
-  sumVal: { fontSize: 18, fontWeight: '800', color: COLORS.ink, marginTop: 3 },
+  sumCell: { width: '48%', padding: 12, borderRadius: 10, borderWidth: 1 },
+  sumLbl: { fontSize: 11.5, fontFamily: FONTS.bodyBold },
+  sumVal: { fontSize: 18, fontFamily: FONTS.monoBold, marginTop: 3 },
   barRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
-  barLbl: { width: 82, fontSize: 12, fontWeight: '600', color: COLORS.ink },
-  barTrack: { flex: 1, height: 10, borderRadius: 99, backgroundColor: COLORS.creamDark, overflow: 'hidden' },
-  barGold: { height: '100%', backgroundColor: COLORS.gold, borderRadius: 99 },
-  barTeal: { height: '100%', backgroundColor: COLORS.teal, borderRadius: 99 },
-  barVal: { width: 68, textAlign: 'right', fontSize: 12, fontWeight: '800', color: COLORS.ink },
-  modalBackdrop: { flex: 1, backgroundColor: 'rgba(8,26,40,0.58)', justifyContent: 'flex-end' },
-  modalBox: { backgroundColor: COLORS.paper, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 18, paddingBottom: 28 },
-  modalTitle: { fontSize: 17, fontWeight: '800', color: COLORS.ink, marginBottom: 12 },
+  barLbl: { width: 82, fontSize: 12, fontFamily: FONTS.bodySemi },
+  barTrack: { flex: 1, height: 10, borderRadius: 99, overflow: 'hidden' },
+  barGold: { height: '100%', borderRadius: 99 },
+  barTeal: { height: '100%', borderRadius: 99 },
+  barVal: { width: 72, textAlign: 'right', fontSize: 12, fontFamily: FONTS.monoBold },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(8,26,40,0.6)', justifyContent: 'flex-end' },
+  modalBox: { borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, paddingBottom: 28 },
+  modalTitle: { fontSize: 17, fontFamily: FONTS.display, marginBottom: 12 },
 });

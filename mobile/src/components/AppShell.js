@@ -9,26 +9,38 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import {
+  Menu,
+  X,
+  Globe,
+  ChevronDown,
+  Check,
+  ShieldCheck,
+  ShieldAlert,
+  LogOut,
+  Plus,
+} from 'lucide-react-native';
 import { useAuth } from '../context/AuthContext';
 import { LANGUAGES, useLanguage } from '../context/LanguageContext';
-import { COLORS } from '../theme/colors';
+import { COLORS, FONTS, useThemeColors } from '../theme/colors';
 
 export function AppShell({
   title,
-  subtitle,
   currentView,
   onNavigate,
   navSections = [],
   bottomTabs = [],
+  topActionLabel,
+  onTopAction,
   children,
 }) {
+  const c = useThemeColors();
   const { user, role, logout } = useAuth();
   const { language, setLanguage, t } = useLanguage();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [langModalOpen, setLangModalOpen] = useState(false);
 
-  const initials = (user?.full_name || 'U')
+  const initials = (user?.full_name || user?.name || user?.username || 'SF')
     .split(' ')
     .filter(Boolean)
     .map((p) => p[0])
@@ -36,83 +48,126 @@ export function AppShell({
     .slice(0, 2)
     .toUpperCase();
 
-  const roleBadgeLabel =
+  const displayName =
     role === 'super_admin'
       ? 'Super Admin'
-      : role === 'admin'
-        ? 'Admin'
-        : role === 'professional'
-          ? 'Climber'
-          : user?.full_name || 'Customer';
+      : user?.full_name || user?.name || user?.username || 'User';
 
   const activeLangObj = LANGUAGES.find((l) => l.code === language) || LANGUAGES[0];
 
-  return (
-    <SafeAreaView style={styles.safe}>
-      {/* Website Topbar Equivalent */}
-      <View style={styles.topbar}>
-        <Pressable onPress={() => setDrawerOpen(true)} style={styles.menuBtn}>
-          <Ionicons name="menu" size={24} color={COLORS.ink} />
-        </Pressable>
+  const translateTaluka = (raw) => {
+    if (!raw) return '';
+    const norm = raw.toLowerCase().replace(/\s+/g, '_');
+    return t(`taluka_${norm}`, raw);
+  };
 
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={styles.topTitle} numberOfLines={1}>
-            {title}
-          </Text>
-          {!!subtitle && (
-            <Text style={styles.topSub} numberOfLines={1}>
-              {subtitle}
-            </Text>
-          )}
+  return (
+    <SafeAreaView style={[styles.safe, { backgroundColor: c.paper }]}>
+      {/* Website Topbar (.topbar at max-width: 600px: column, H1 row 1 + top-actions row 2) */}
+      <View
+        style={[
+          styles.topbar,
+          { backgroundColor: c.paper, borderBottomColor: c.line },
+        ]}
+      >
+        {/* Row 1: .topbar-left */}
+        <View style={styles.topbarLeft}>
+          <Pressable
+            onPress={() => setDrawerOpen(true)}
+            style={[styles.menuBtn, { borderColor: c.line }]}
+            accessibilityLabel="Open Navigation Menu"
+          >
+            <Menu size={22} color={c.ink} />
+          </Pressable>
+          <Text style={[styles.topTitle, { color: c.ink }]}>{title}</Text>
         </View>
 
-        <Pressable onPress={() => setLangModalOpen(true)} style={styles.langPill}>
-          <Ionicons name="globe-outline" size={14} color={COLORS.inkMuted} />
-          <Text style={styles.langPillText}>{activeLangObj.nativeName}</Text>
-          <Ionicons name="chevron-down" size={12} color={COLORS.inkSoft} />
-        </Pressable>
+        {/* Row 2: .top-actions */}
+        <View style={styles.topActions}>
+          {!!topActionLabel && onTopAction && (
+            <Pressable
+              onPress={onTopAction}
+              style={[styles.topActionBtn, { borderColor: 'rgba(179, 64, 44, 0.35)' }]}
+            >
+              <Plus size={14} color={c.danger} />
+              <Text style={[styles.topActionText, { color: c.danger }]}>{topActionLabel}</Text>
+            </Pressable>
+          )}
 
-        <Pressable
-          onPress={() =>
-            onNavigate(
-              role === 'super_admin'
-                ? 'sadm-profile'
-                : role === 'admin'
-                  ? 'adm-profile'
-                  : role === 'professional'
-                    ? 'work-profile'
-                    : 'cust-profile'
-            )
-          }
-          style={styles.userPill}
-        >
-          <Text style={styles.userPillText} numberOfLines={1}>
-            {roleBadgeLabel}
-          </Text>
-        </Pressable>
+          <Pressable
+            onPress={() => setLangModalOpen(true)}
+            style={[
+              styles.langPill,
+              { backgroundColor: c.cream, borderColor: c.line },
+            ]}
+          >
+            <Globe size={14} color={c.teal} />
+            <Text style={[styles.langPillText, { color: c.ink }]}>
+              {activeLangObj.nativeName}
+            </Text>
+            <ChevronDown size={13} color={c.inkSoft} />
+          </Pressable>
+
+          <View
+            style={[
+              styles.userPill,
+              { backgroundColor: c.cream, borderColor: c.line },
+            ]}
+          >
+            <Text style={[styles.userPillName, { color: c.ink }]}>{displayName}</Text>
+
+            {role === 'professional' && (
+              <View style={styles.verifiedTag}>
+                <ShieldCheck size={12} color="#8a6a1f" strokeWidth={2.5} />
+                <Text style={styles.verifiedTagText}>{t('verified')}</Text>
+              </View>
+            )}
+
+            {role === 'admin' && (
+              <View style={styles.adminTag}>
+                <ShieldAlert size={12} color={COLORS.navyMid} strokeWidth={2.5} />
+                <Text style={styles.adminTagText}>{t('admin_badge')}</Text>
+              </View>
+            )}
+
+            {role === 'super_admin' && (
+              <View style={styles.superAdminTag}>
+                <ShieldAlert size={12} color="#FFFFFF" strokeWidth={2.5} />
+                <Text style={styles.superAdminTagText}>{t('super_admin_badge')}</Text>
+              </View>
+            )}
+          </View>
+        </View>
       </View>
 
-      {/* Main Content Area (Cream Background #F7F4EC matching website) */}
-      <View style={styles.body}>{children}</View>
+      {/* Main Content Area (.cream backdrop) */}
+      <View style={[styles.body, { backgroundColor: c.cream }]}>{children}</View>
 
-      {/* Website Mobile Bottom Bar Equivalent */}
+      {/* Website Bottom Mobile Navigation (MobileNav.jsx with lucide icons) */}
       {bottomTabs.length > 0 && (
-        <View style={styles.bottomNav}>
+        <View
+          style={[
+            styles.bottomNav,
+            { backgroundColor: c.paper, borderTopColor: c.line },
+          ]}
+        >
           {bottomTabs.map((tab) => {
             const active = currentView === tab.id;
+            const Icon = tab.icon;
             return (
               <Pressable
                 key={tab.id}
                 onPress={() => onNavigate(tab.id)}
-                style={styles.bottomNavItem}
+                style={styles.bottomItem}
               >
-                <Ionicons
-                  name={tab.icon}
-                  size={20}
-                  color={active ? COLORS.teal : COLORS.inkSoft}
-                />
+                {Icon ? (
+                  <Icon size={18} color={active ? c.teal : c.inkSoft} />
+                ) : null}
                 <Text
-                  style={[styles.bottomNavText, active && styles.bottomNavTextActive]}
+                  style={[
+                    styles.bottomLabel,
+                    { color: active ? c.teal : c.inkSoft },
+                  ]}
                   numberOfLines={1}
                 >
                   {tab.label}
@@ -123,7 +178,7 @@ export function AppShell({
         </View>
       )}
 
-      {/* Exact Website Deep Navy Sidebar Drawer (#0E2A3F) */}
+      {/* Website Deep Navy Slide-Out Sidebar Drawer (Sidebar.jsx) */}
       <Modal
         visible={drawerOpen}
         transparent
@@ -131,44 +186,48 @@ export function AppShell({
         onRequestClose={() => setDrawerOpen(false)}
       >
         <View style={styles.drawerOverlay}>
-          <SafeAreaView style={styles.drawer}>
+          <View style={styles.drawerPanel}>
             {/* Brand Header */}
-            <View style={styles.drawerBrandRow}>
-              <Image source={require('../../assets/icon.png')} style={styles.drawerLogo} />
-              <Text style={styles.drawerBrandName}>Paddeli</Text>
-              <Pressable onPress={() => setDrawerOpen(false)} style={{ marginLeft: 'auto', padding: 4 }}>
-                <Ionicons name="close" size={22} color="#CBD5E1" />
+            <View style={styles.drawerBrand}>
+              <Image
+                source={require('../../assets/icon.png')}
+                style={styles.brandLogo}
+              />
+              <Text style={styles.brandTitle}>{t('brand_name')}</Text>
+              <Pressable
+                onPress={() => setDrawerOpen(false)}
+                style={styles.closeBtn}
+              >
+                <X size={18} color="#D9E6EC" />
               </Pressable>
             </View>
 
-            {/* User Card */}
-            <View style={styles.drawerUserCard}>
-              <View style={styles.avatarCircle}>
-                <Text style={styles.avatarText}>{initials}</Text>
+            {/* User Info Badge (Hidden for Professional role matching Sidebar.jsx line 250) */}
+            {role !== 'professional' && (
+              <View style={styles.drawerUserCard}>
+                <View style={styles.avatar}>
+                  <Text style={styles.avatarText}>{initials}</Text>
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={styles.drawerUserName} numberOfLines={1}>
+                    {user?.full_name || user?.name || user?.username || 'User'}
+                  </Text>
+                  <Text style={styles.drawerUserRole} numberOfLines={1}>
+                    {t(`role_${role}`, role || '')}
+                    {user?.taluka ? ` · ${translateTaluka(user.taluka)}` : ''}
+                  </Text>
+                </View>
               </View>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={styles.drawerUserName} numberOfLines={1}>
-                  {user?.full_name || 'Paddeli User'}
-                </Text>
-                <Text style={styles.drawerUserRole} numberOfLines={1}>
-                  {role === 'super_admin'
-                    ? 'Super Admin'
-                    : role === 'admin'
-                      ? `Admin · ${user?.taluka || 'All Talukas'}`
-                      : role === 'professional'
-                        ? `Climber · ${user?.taluka || 'Goa'}`
-                        : `Customer · ${user?.taluka || 'North Goa'}`}
-                </Text>
-              </View>
-            </View>
+            )}
 
-            {/* Nav Groups */}
-            <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 20 }}>
+            {/* Navigation Groups */}
+            <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
               {navSections.map((sec) => (
-                <View key={sec.group} style={{ marginTop: 14 }}>
-                  <Text style={styles.groupLabel}>{sec.group}</Text>
+                <View key={sec.group} style={styles.navGroup}>
+                  <Text style={styles.navGroupTitle}>{sec.group}</Text>
                   {sec.items.map((item) => {
                     const active = currentView === item.id;
+                    const Icon = item.icon;
                     return (
                       <Pressable
                         key={item.id}
@@ -178,15 +237,21 @@ export function AppShell({
                         }}
                         style={[styles.navItem, active && styles.navItemActive]}
                       >
-                        <Ionicons
-                          name={item.icon}
-                          size={18}
-                          color={active ? COLORS.goldLight : '#CBD5E1'}
-                        />
-                        <Text style={[styles.navItemText, active && styles.navItemTextActive]}>
+                        {Icon ? (
+                          <Icon
+                            size={16}
+                            color={active ? COLORS.goldLight : '#D9E6EC'}
+                          />
+                        ) : null}
+                        <Text
+                          style={[
+                            styles.navItemText,
+                            active && styles.navItemTextActive,
+                          ]}
+                        >
                           {item.label}
                         </Text>
-                        {item.count > 0 && (
+                        {typeof item.count === 'number' && item.count > 0 && (
                           <View style={styles.navCount}>
                             <Text style={styles.navCountText}>{item.count}</Text>
                           </View>
@@ -198,48 +263,64 @@ export function AppShell({
               ))}
             </ScrollView>
 
-            {/* Sign Out */}
+            {/* Pinned Sign Out Footer */}
             <Pressable
               onPress={() => {
                 setDrawerOpen(false);
                 logout();
               }}
-              style={styles.signOutBtn}
+              style={styles.logoutBtn}
             >
-              <Ionicons name="log-out-outline" size={18} color={COLORS.goldLight} />
-              <Text style={styles.signOutText}>{t('sign_out', 'Sign Out')}</Text>
+              <LogOut size={16} color="#FCA5A5" />
+              <Text style={styles.logoutText}>{t('sign_out')}</Text>
             </Pressable>
-          </SafeAreaView>
-
-          <Pressable style={{ flex: 1 }} onPress={() => setDrawerOpen(false)} />
+          </View>
+          <Pressable
+            style={{ flex: 1 }}
+            onPress={() => setDrawerOpen(false)}
+          />
         </View>
       </Modal>
 
-      {/* Language Switcher Modal */}
+      {/* Website Language Switcher Modal */}
       <Modal
         visible={langModalOpen}
         transparent
         animationType="fade"
         onRequestClose={() => setLangModalOpen(false)}
       >
-        <Pressable style={styles.langOverlay} onPress={() => setLangModalOpen(false)}>
-          <View style={styles.langCard}>
-            <Text style={styles.langCardTitle}>Select Language</Text>
-            {LANGUAGES.map((l) => {
-              const active = language === l.code;
+        <Pressable
+          style={styles.modalBackdrop}
+          onPress={() => setLangModalOpen(false)}
+        >
+          <View
+            style={[
+              styles.langModalBox,
+              { backgroundColor: c.paper, borderColor: c.line },
+            ]}
+          >
+            <Text style={[styles.langModalTitle, { color: c.ink }]}>
+              {t('select_language')}
+            </Text>
+            {LANGUAGES.map((lang) => {
+              const selected = lang.code === language;
               return (
                 <Pressable
-                  key={l.code}
+                  key={lang.code}
                   onPress={() => {
-                    setLanguage(l.code);
+                    setLanguage(lang.code);
                     setLangModalOpen(false);
                   }}
-                  style={[styles.langOption, active && styles.langOptionActive]}
+                  style={[
+                    styles.langOption,
+                    { borderColor: c.line },
+                    selected && { backgroundColor: c.tealSoft, borderColor: c.teal },
+                  ]}
                 >
-                  <Text style={styles.langOptionText}>
-                    {l.flag}  {l.nativeName} ({l.name})
+                  <Text style={[styles.langOptTitle, { color: c.ink }]}>
+                    {lang.flag}  {lang.nativeName}
                   </Text>
-                  {active && <Ionicons name="checkmark" size={18} color={COLORS.teal} />}
+                  {selected && <Check size={16} color={c.teal} />}
                 </Pressable>
               );
             })}
@@ -251,155 +332,304 @@ export function AppShell({
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: COLORS.cream },
+  safe: { flex: 1 },
   topbar: {
-    backgroundColor: COLORS.paper,
+    flexDirection: 'column',
+    alignItems: 'flex-start',
+    paddingHorizontal: 18,
+    paddingVertical: 14,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.line,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    gap: 10,
+  },
+  topbarLeft: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
+    gap: 12,
+    width: '100%',
   },
-  menuBtn: { padding: 4 },
-  topTitle: { fontSize: 17, fontWeight: '800', color: COLORS.ink },
-  topSub: { fontSize: 11, color: COLORS.inkSoft, marginTop: 1 },
-  langPill: {
+  menuBtn: {
+    padding: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  topTitle: {
+    flex: 1,
+    fontSize: 19,
+    fontFamily: FONTS.display,
+    lineHeight: 24,
+  },
+  topActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    width: '100%',
+  },
+  topActionBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-    borderRadius: 999,
     borderWidth: 1,
-    borderColor: COLORS.line,
-    backgroundColor: COLORS.cream,
+    borderRadius: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
   },
-  langPillText: { fontSize: 11.5, fontWeight: '600', color: COLORS.ink },
+  topActionText: {
+    fontSize: 12,
+    fontFamily: FONTS.bodySemi,
+  },
+  langPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+  },
+  langPillText: {
+    fontSize: 12.5,
+    fontFamily: FONTS.bodySemi,
+  },
   userPill: {
-    paddingHorizontal: 9,
-    paddingVertical: 6,
-    borderRadius: 999,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
     borderWidth: 1,
-    borderColor: COLORS.line,
-    backgroundColor: COLORS.cream,
-    maxWidth: 96,
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
   },
-  userPillText: { fontSize: 11.5, fontWeight: '700', color: COLORS.ink },
-  body: { flex: 1, backgroundColor: COLORS.cream },
+  userPillName: {
+    fontSize: 12.5,
+    fontFamily: FONTS.bodySemi,
+  },
+  verifiedTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(216, 163, 61, 0.18)',
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  verifiedTagText: {
+    fontSize: 11,
+    fontFamily: FONTS.bodyBold,
+    color: '#8a6a1f',
+  },
+  adminTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: 'rgba(22, 60, 86, 0.12)',
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  adminTagText: {
+    fontSize: 11,
+    fontFamily: FONTS.bodyBold,
+    color: COLORS.navyMid,
+  },
+  superAdminTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: COLORS.navyDeep,
+    borderRadius: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  superAdminTagText: {
+    fontSize: 11,
+    fontFamily: FONTS.bodyBold,
+    color: '#FFFFFF',
+  },
+  body: { flex: 1 },
   bottomNav: {
     flexDirection: 'row',
-    backgroundColor: COLORS.paper,
     borderTopWidth: 1,
-    borderTopColor: COLORS.line,
-    paddingVertical: 7,
-    paddingHorizontal: 4,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+    justifyContent: 'space-around',
   },
-  bottomNavItem: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 2 },
-  bottomNavText: { fontSize: 10.5, fontWeight: '600', color: COLORS.inkSoft },
-  bottomNavTextActive: { color: COLORS.teal, fontWeight: '800' },
+  bottomItem: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    paddingVertical: 4,
+  },
+  bottomLabel: {
+    fontSize: 11,
+    fontFamily: FONTS.bodySemi,
+  },
   drawerOverlay: {
     flex: 1,
     flexDirection: 'row',
-    backgroundColor: 'rgba(8, 26, 40, 0.55)',
+    backgroundColor: 'rgba(8,26,40,0.65)',
   },
-  drawer: {
-    width: 272,
+  drawerPanel: {
+    width: 286,
+    maxWidth: '84%',
     backgroundColor: COLORS.navy,
     paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingTop: 18,
+    paddingBottom: 20,
+    borderRightWidth: 1,
+    borderRightColor: 'rgba(255,255,255,0.14)',
   },
-  drawerBrandRow: {
+  drawerBrand: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
+    gap: 12,
     paddingBottom: 14,
     borderBottomWidth: 1,
-    borderBottomColor: 'rgba(255,255,255,0.08)',
+    borderBottomColor: 'rgba(255,255,255,0.1)',
   },
-  drawerLogo: { width: 34, height: 34, borderRadius: 8 },
-  drawerBrandName: { color: COLORS.white, fontSize: 18, fontWeight: '800' },
+  brandLogo: {
+    width: 36,
+    height: 36,
+    borderRadius: 9,
+  },
+  brandTitle: {
+    flex: 1,
+    color: '#FFFFFF',
+    fontSize: 18,
+    fontFamily: FONTS.display,
+  },
+  closeBtn: {
+    padding: 6,
+  },
   drawerUserCard: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    backgroundColor: 'rgba(255,255,255,0.07)',
+    backgroundColor: 'rgba(255,255,255,0.08)',
     borderRadius: 12,
-    padding: 10,
-    marginTop: 12,
+    padding: 12,
+    marginTop: 14,
+    marginBottom: 12,
   },
-  avatarCircle: {
+  avatar: {
     width: 36,
     height: 36,
     borderRadius: 18,
-    backgroundColor: COLORS.gold,
+    backgroundColor: COLORS.teal,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: { color: COLORS.navyDeep, fontWeight: '800', fontSize: 13.5 },
-  drawerUserName: { color: COLORS.white, fontWeight: '700', fontSize: 13.5 },
-  drawerUserRole: { color: '#94A3B8', fontSize: 11.5, marginTop: 1 },
-  groupLabel: {
-    color: '#7C93A6',
-    fontSize: 10.5,
-    fontWeight: '800',
-    letterSpacing: 1,
+  avatarText: {
+    color: '#FFFFFF',
+    fontFamily: FONTS.bodyBold,
+    fontSize: 13,
+  },
+  drawerUserName: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontFamily: FONTS.bodyBold,
+  },
+  drawerUserRole: {
+    color: COLORS.goldLight,
+    fontSize: 11.5,
+    fontFamily: FONTS.bodySemi,
+    marginTop: 1,
+  },
+  navGroup: {
+    marginTop: 12,
+  },
+  navGroupTitle: {
+    color: '#8FB0C0',
+    fontSize: 11,
+    fontFamily: FONTS.bodyBold,
     textTransform: 'uppercase',
+    letterSpacing: 0.7,
     marginBottom: 6,
-    paddingHorizontal: 8,
+    paddingHorizontal: 6,
   },
   navItem: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    paddingHorizontal: 10,
     paddingVertical: 10,
-    borderRadius: 10,
+    paddingHorizontal: 10,
+    borderRadius: 8,
     marginBottom: 2,
   },
-  navItemActive: { backgroundColor: 'rgba(255,255,255,0.12)' },
-  navItemText: { color: '#E2E8F0', fontSize: 13.5, fontWeight: '600', flex: 1 },
-  navItemTextActive: { color: COLORS.white, fontWeight: '700' },
-  navCount: {
-    backgroundColor: COLORS.teal,
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: 999,
+  navItemActive: {
+    backgroundColor: 'rgba(255,255,255,0.14)',
   },
-  navCountText: { color: COLORS.white, fontSize: 11, fontWeight: '800' },
-  signOutBtn: {
+  navItemText: {
+    flex: 1,
+    color: '#D9E6EC',
+    fontSize: 13.5,
+    fontFamily: FONTS.bodySemi,
+  },
+  navItemTextActive: {
+    color: COLORS.goldLight,
+    fontFamily: FONTS.bodyBold,
+  },
+  navCount: {
+    backgroundColor: COLORS.gold,
+    borderRadius: 99,
+    minWidth: 20,
+    height: 20,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+  },
+  navCountText: {
+    color: COLORS.navyDeep,
+    fontSize: 11,
+    fontFamily: FONTS.monoBold,
+  },
+  logoutBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10,
-    paddingVertical: 12,
-    paddingHorizontal: 10,
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.1)',
+    justifyContent: 'center',
+    gap: 8,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.2)',
+    borderRadius: 10,
+    paddingVertical: 11,
+    marginTop: 12,
   },
-  signOutText: { color: COLORS.goldLight, fontWeight: '700', fontSize: 14 },
-  langOverlay: {
+  logoutText: {
+    color: '#FCA5A5',
+    fontSize: 13.5,
+    fontFamily: FONTS.bodyBold,
+  },
+  modalBackdrop: {
     flex: 1,
-    backgroundColor: 'rgba(8, 26, 40, 0.45)',
+    backgroundColor: 'rgba(8,26,40,0.58)',
     justifyContent: 'center',
     padding: 24,
   },
-  langCard: {
-    backgroundColor: COLORS.paper,
-    borderRadius: 14,
-    padding: 16,
+  langModalBox: {
+    borderRadius: 16,
+    padding: 18,
     borderWidth: 1,
-    borderColor: COLORS.line,
   },
-  langCardTitle: { fontSize: 16, fontWeight: '800', color: COLORS.ink, marginBottom: 10 },
+  langModalTitle: {
+    fontSize: 16,
+    fontFamily: FONTS.display,
+    marginBottom: 12,
+  },
   langOption: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    justifyContent: 'space-between',
     paddingVertical: 12,
-    paddingHorizontal: 10,
-    borderRadius: 8,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    marginBottom: 8,
   },
-  langOptionActive: { backgroundColor: COLORS.tealSoft },
-  langOptionText: { fontSize: 14.5, fontWeight: '600', color: COLORS.ink },
+  langOptTitle: {
+    fontSize: 14.5,
+    fontFamily: FONTS.bodySemi,
+  },
 });

@@ -2,94 +2,175 @@ import React, { useState } from 'react';
 import {
   Image,
   KeyboardAvoidingView,
+  Modal,
   Platform,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { Ionicons } from '@expo/vector-icons';
+import {
+  Smartphone,
+  ArrowLeft,
+  ArrowRight,
+  LogIn,
+  Globe,
+  ChevronDown,
+  Check,
+  Eye,
+  EyeOff,
+} from 'lucide-react-native';
 import { useAuth } from '../context/AuthContext';
 import { LANGUAGES, useLanguage } from '../context/LanguageContext';
 import { authAPI } from '../services/api';
-import { COLORS } from '../theme/colors';
-import { Card, InputField, PrimaryButton, TalukaChipPicker } from '../components/ui';
+import { COLORS, FONTS, useThemeColors } from '../theme/colors';
+import { InputField, PrimaryButton, TalukaChipPicker } from '../components/ui';
 
 export function AuthScreen() {
+  const c = useThemeColors();
   const { setSession } = useAuth();
   const { language, setLanguage, t } = useLanguage();
-  const [mode, setMode] = useState('login');
-  const [identifier, setIdentifier] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPass, setShowPass] = useState(false);
-  const [adminPendingRole, setAdminPendingRole] = useState(null); // null | 'admin' | 'super_admin'
 
-  // Sign up fields
+  const [mode, setMode] = useState('login'); // 'login' | 'signup'
+  const [loginStep, setLoginStep] = useState('phone'); // 'phone' | 'password'
+  const [loginPhone, setLoginPhone] = useState('');
+  const [adminPassword, setAdminPassword] = useState('');
+  const [showPass, setShowPass] = useState(false);
+  const [pendingUser, setPendingUser] = useState(null);
+
+  // Sign up fields matching AuthPage.jsx
   const [fullName, setFullName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [signupRole, setSignupRole] = useState('customer');
+  const [signupPhone, setSignupPhone] = useState('');
   const [taluka, setTaluka] = useState('North Goa');
   const [address, setAddress] = useState('');
-  const [experienceYears, setExperienceYears] = useState('3');
-  const [safetyCert, setSafetyCert] = useState('');
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [langModalOpen, setLangModalOpen] = useState(false);
 
-  const handleLogin = async () => {
-    const clean = identifier.trim();
-    if (!clean) {
-      setError('Please enter your 10-digit mobile phone number.');
-      return;
-    }
-    if (adminPendingRole && !password.trim()) {
-      setError('Please enter your administrator password.');
+  const activeLang = LANGUAGES.find((l) => l.code === language) || LANGUAGES[0];
+
+  const switchMode = (nextMode) => {
+    setMode(nextMode);
+    setLoginStep('phone');
+    setError('');
+    setAdminPassword('');
+    setPendingUser(null);
+  };
+
+  const handleLoginPhoneSubmit = async () => {
+    const raw = loginPhone.trim();
+    const digitsOnly = raw.replace(/\D/g, '');
+    const pClean = digitsOnly.length >= 10 ? digitsOnly.slice(-10) : digitsOnly;
+    const uClean = raw.toLowerCase();
+
+    if (!pClean && !uClean) {
+      setError('Please enter your 10-digit mobile phone number');
       return;
     }
 
     setError('');
     setLoading(true);
     try {
-      const payload = adminPendingRole
-        ? { identifier: clean, username: clean, password: password.trim() }
-        : { identifier: clean, username: clean };
-      const res = await authAPI.login(payload);
-      if (!res?.access_token || !res?.user) {
-        throw new Error('Invalid login response from server.');
+      const res = await authAPI.login({
+        identifier: raw,
+        phone: pClean,
+        username: raw,
+      });
+      if (res?.user && res?.access_token) {
+        if (res.user.role === 'admin' || res.user.role === 'super_admin') {
+          setPendingUser(res.user);
+          setAdminPassword('');
+          setLoginStep('password');
+          return;
+        }
+        await setSession(res.access_token, res.user);
+        return;
       }
-      await setSession(res.access_token, res.user);
+      throw new Error('Authentication failed. Please try again.');
     } catch (err) {
-      const msg = err?.message || 'Unable to log in.';
-      if (msg.toLowerCase().includes('password is required')) {
-        const lower = clean.toLowerCase();
-        setAdminPendingRole(
-          lower === 'superadmin' || lower === 'super_admin' || clean.endsWith('9999900000')
-            ? 'super_admin'
-            : 'admin'
-        );
+      const msg = (err?.message || '').toLowerCase();
+      if (msg.includes('password is required')) {
         setError('');
+        setPendingUser({
+          phone: pClean || raw,
+          username: raw,
+          role:
+            uClean === 'superadmin' || uClean === 'super_admin' || pClean === '9999900000'
+              ? 'super_admin'
+              : 'admin',
+          full_name: uClean === 'superadmin' ? 'Chief Platform Admin' : 'Administrator',
+        });
+        setAdminPassword('');
+        setLoginStep('password');
       } else {
-        setError(msg);
+        setError(
+          err?.message ||
+            `Mobile number +91 ${pClean || raw} is not registered yet. Please tap "${t('tab_signup')}" above to create an account.`
+        );
       }
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSignup = async () => {
-    const digits = phone.replace(/\D/g, '');
+  const handleAdminPasswordSubmit = async () => {
+    const passClean = adminPassword.trim();
+    if (!pendingUser) {
+      setError('Session expired. Please enter your mobile number again.');
+      setLoginStep('phone');
+      return;
+    }
+    if (!passClean) {
+      setError('Please enter your password');
+      return;
+    }
+
+    setError('');
+    setLoading(true);
+    try {
+      const ident =
+        pendingUser.role === 'super_admin'
+          ? pendingUser.username || pendingUser.phone
+          : pendingUser.phone || pendingUser.username;
+      const res = await authAPI.login({
+        identifier: ident,
+        username: ident,
+        phone: pendingUser.phone,
+        password: passClean,
+      });
+      if (!res?.user || !res?.access_token) {
+        throw new Error('Authentication failed. Please try again.');
+      }
+      await setSession(res.access_token, res.user);
+    } catch (err) {
+      setError(err?.message || 'Incorrect administrator password. Please try again.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSignupSubmit = async () => {
+    const digitsOnly = signupPhone.replace(/\D/g, '');
+    const pClean = digitsOnly.length >= 10 ? digitsOnly.slice(-10) : digitsOnly;
+
     if (!fullName.trim()) {
-      setError('Please enter your full name.');
+      setError('Please enter your full name');
       return;
     }
-    if (digits.length !== 10) {
-      setError('Mobile phone number must be strictly 10 digits.');
+    if (!pClean || pClean.length !== 10) {
+      setError('Please enter a valid 10-digit mobile phone number');
       return;
     }
-    if (signupRole === 'customer' && !address.trim()) {
-      setError('Please enter your property address.');
+    if (!taluka) {
+      setError('Please select your Taluka');
+      return;
+    }
+    if (!address.trim()) {
+      setError('Please enter your property address');
       return;
     }
 
@@ -98,301 +179,464 @@ export function AuthScreen() {
     try {
       const res = await authAPI.register({
         full_name: fullName.trim(),
-        phone: digits,
-        role: signupRole,
+        phone: pClean,
+        username: pClean,
+        role: 'customer',
         taluka,
-        address: address.trim() || `${taluka}, Goa`,
-        experience_years: signupRole === 'professional' ? Number(experienceYears) || 1 : undefined,
-        safety_cert: signupRole === 'professional' ? safetyCert.trim() || undefined : undefined,
+        address: address.trim(),
       });
-      if (!res?.access_token || !res?.user) {
-        throw new Error('Registration did not return a valid session.');
+      if (!res?.user || !res?.access_token) {
+        throw new Error('Could not complete sign up. Please try again.');
       }
       await setSession(res.access_token, res.user);
     } catch (err) {
-      setError(err?.message || 'Registration failed.');
+      setError(err?.message || 'Could not create account.');
     } finally {
       setLoading(false);
     }
   };
 
   return (
-    <SafeAreaView style={styles.safe}>
+    <SafeAreaView style={styles.root}>
+      {/* Top Right Dark Language Switcher matching AuthPage.jsx line 239 */}
+      <View style={styles.topLangBar}>
+        <Pressable
+          onPress={() => setLangModalOpen(true)}
+          style={styles.darkLangPill}
+        >
+          <Globe size={14} color="#F5B041" />
+          <Text style={styles.darkLangText}>{activeLang.nativeName}</Text>
+          <ChevronDown size={14} color="#FFFFFF" />
+        </Pressable>
+      </View>
+
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={{ flex: 1 }}
       >
-        <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-          {/* Language Bar */}
-          <View style={styles.langRow}>
-            {LANGUAGES.map((l) => (
-              <Pressable
-                key={l.code}
-                onPress={() => setLanguage(l.code)}
-                style={[styles.langBtn, language === l.code && styles.langBtnActive]}
-              >
-                <Text style={[styles.langText, language === l.code && styles.langTextActive]}>
-                  {l.nativeName}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-
+        <ScrollView
+          contentContainerStyle={styles.scroll}
+          keyboardShouldPersistTaps="handled"
+        >
           {/* Brand Header */}
-          <View style={styles.hero}>
-            <Image source={require('../../assets/icon.png')} style={styles.logo} />
-            <Text style={styles.brand}>Paddeli</Text>
-            <Text style={styles.tagline}>{t('brand_tagline', 'SKILLED HEIGHT WORK, ON DEMAND')}</Text>
+          <View style={styles.brandHeader}>
+            <Image
+              source={require('../../assets/icon.png')}
+              style={styles.logo}
+            />
+            <Text style={styles.brandTitle}>{t('brand_name')}</Text>
+            <Text style={styles.brandTagline}>{t('brand_tagline')}</Text>
           </View>
 
-          <Card style={styles.card}>
-            <View style={styles.tabRow}>
+          {/* White Auth Card */}
+          <View style={[styles.authCard, { backgroundColor: c.paper }]}>
+            {/* Log In vs Sign Up underline tabs */}
+            <View style={[styles.tabsRow, { borderBottomColor: c.line }]}>
               <Pressable
-                onPress={() => {
-                  setMode('login');
-                  setError('');
-                }}
-                style={[styles.tabBtn, mode === 'login' && styles.tabBtnActive]}
+                onPress={() => switchMode('login')}
+                style={[
+                  styles.tabBtn,
+                  mode === 'login' && { borderBottomColor: c.teal },
+                ]}
               >
-                <Text style={[styles.tabText, mode === 'login' && styles.tabTextActive]}>
-                  {t('tab_login', 'Log In')}
+                <Text
+                  style={[
+                    styles.tabText,
+                    { color: mode === 'login' ? c.teal : c.inkSoft },
+                  ]}
+                >
+                  {t('tab_login')}
                 </Text>
               </Pressable>
+
               <Pressable
-                onPress={() => {
-                  setMode('signup');
-                  setError('');
-                  setAdminPendingRole(null);
-                }}
-                style={[styles.tabBtn, mode === 'signup' && styles.tabBtnActive]}
+                onPress={() => switchMode('signup')}
+                style={[
+                  styles.tabBtn,
+                  mode === 'signup' && { borderBottomColor: c.teal },
+                ]}
               >
-                <Text style={[styles.tabText, mode === 'signup' && styles.tabTextActive]}>
-                  {t('tab_signup', 'Sign Up')}
+                <Text
+                  style={[
+                    styles.tabText,
+                    { color: mode === 'signup' ? c.teal : c.inkSoft },
+                  ]}
+                >
+                  {t('tab_signup')}
                 </Text>
               </Pressable>
             </View>
 
             {!!error && (
               <View style={styles.errorBox}>
-                <Text style={styles.errorText}>{error}</Text>
+                <Text style={[styles.errorText, { color: c.danger }]}>{error}</Text>
               </View>
             )}
 
-            {mode === 'login' ? (
+            {/* SECTION 1: LOG IN */}
+            {mode === 'login' && loginStep === 'phone' && (
               <View>
-                {!adminPendingRole ? (
-                  <>
-                    <Text style={styles.descText}>
-                      {t('auth_otp_login_desc')}
-                    </Text>
-                    <InputField
-                      label={t('auth_mobile_label', 'Phone Number')}
-                      value={identifier}
-                      onChangeText={setIdentifier}
-                      placeholder="10-digit phone, admin, or superadmin"
-                      editable={!loading}
-                    />
-                    <PrimaryButton
-                      title={t('auth_btn_send_otp', 'Log In')}
-                      onPress={handleLogin}
-                      loading={loading}
-                    />
-                  </>
-                ) : (
-                  <>
-                    <Text style={styles.descText}>
-                      Enter password for <Text style={{ fontWeight: '800', color: COLORS.ink }}>{identifier.trim()}</Text>
-                    </Text>
-                    <View style={styles.adminCard}>
-                      <Text style={{ fontSize: 13.5, color: COLORS.ink }}>
-                        Welcome,{' '}
-                        <Text style={{ fontWeight: '800' }}>
-                          {adminPendingRole === 'super_admin' ? 'Chief Platform Admin' : 'Administrator'}
-                        </Text>
-                      </Text>
-                      <Text style={{ fontSize: 12, color: COLORS.inkSoft, marginTop: 2 }}>
-                        Role: {adminPendingRole === 'super_admin' ? 'Super Administrator' : 'Platform Admin'}
-                      </Text>
-                    </View>
+                <InputField
+                  label={t('auth_mobile_label')}
+                  placeholder={t('auth_mobile_placeholder')}
+                  value={loginPhone}
+                  onChangeText={setLoginPhone}
+                  keyboardType="default"
+                  required
+                />
 
-                    <View style={{ position: 'relative' }}>
-                      <InputField
-                        label={t('auth_admin_pass_label', 'Password *')}
-                        value={password}
-                        onChangeText={setPassword}
-                        placeholder={t('auth_admin_pass_placeholder', 'Enter administrator password')}
-                        secureTextEntry={!showPass}
-                        editable={!loading}
-                      />
-                      <Pressable
-                        onPress={() => setShowPass((v) => !v)}
-                        style={styles.eyeBtn}
-                      >
-                        <Ionicons name={showPass ? 'eye-off-outline' : 'eye-outline'} size={20} color={COLORS.inkSoft} />
-                      </Pressable>
-                    </View>
-
-                    <View style={{ flexDirection: 'row', gap: 10 }}>
-                      <PrimaryButton
-                        title={`← ${t('auth_btn_back', 'Back')}`}
-                        variant="ghost"
-                        onPress={() => {
-                          setAdminPendingRole(null);
-                          setPassword('');
-                          setError('');
-                        }}
-                      />
-                      <PrimaryButton
-                        title={t('tab_login', 'Log In')}
-                        onPress={handleLogin}
-                        loading={loading}
-                        style={{ flex: 1 }}
-                      />
-                    </View>
-                  </>
-                )}
+                <View style={{ marginTop: 10 }}>
+                  <PrimaryButton
+                    title={t('auth_btn_send_otp')}
+                    variant="primary"
+                    size="lg"
+                    icon={Smartphone}
+                    loading={loading}
+                    onPress={handleLoginPhoneSubmit}
+                  />
+                </View>
               </View>
-            ) : (
-              <View>
-                <InputField
-                  label="Full Name *"
-                  value={fullName}
-                  onChangeText={setFullName}
-                  placeholder="e.g. Rohidas Naik"
-                />
-                <InputField
-                  label="Phone Number *"
-                  value={phone}
-                  onChangeText={(t) => setPhone(t.replace(/\D/g, '').slice(0, 10))}
-                  placeholder="e.g. 9822300001"
-                  keyboardType="phone-pad"
-                  maxLength={10}
-                />
+            )}
 
-                <Text style={styles.roleLabel}>I am registering as:</Text>
-                <View style={styles.roleRow}>
-                  {[
-                    { id: 'customer', label: 'Customer (Tree Owner)' },
-                    { id: 'professional', label: 'Professional Plucker' },
-                  ].map((r) => {
-                    const active = signupRole === r.id;
-                    return (
-                      <Pressable
-                        key={r.id}
-                        onPress={() => setSignupRole(r.id)}
-                        style={[styles.roleChip, active && styles.roleChipActive]}
-                      >
-                        <Text style={[styles.roleChipText, active && styles.roleChipTextActive]}>
-                          {r.label}
-                        </Text>
-                      </Pressable>
-                    );
-                  })}
+            {/* Step 2B: Automatic Admin & Super Admin Password Login */}
+            {mode === 'login' && loginStep === 'password' && (
+              <View>
+                <Text style={[styles.subInfo, { color: c.inkSoft }]}>
+                  Enter password for <Text style={{ fontFamily: FONTS.bodyBold, color: c.ink }}>{loginPhone}</Text>
+                </Text>
+
+                {pendingUser && (
+                  <View
+                    style={[
+                      styles.adminIdentityBox,
+                      { backgroundColor: c.cream, borderColor: c.line },
+                    ]}
+                  >
+                    <Text style={[styles.identityLine, { color: c.ink }]}>
+                      Welcome, <Text style={{ fontFamily: FONTS.bodyBold }}>{pendingUser.full_name}</Text>
+                    </Text>
+                    <Text style={[styles.identityRole, { color: c.inkSoft }]}>
+                      Role:{' '}
+                      {pendingUser.role === 'super_admin'
+                        ? 'Super Administrator'
+                        : 'Administrator'}
+                    </Text>
+                  </View>
+                )}
+
+                <View style={{ marginBottom: 14 }}>
+                  <Text style={[styles.passLabel, { color: c.ink }]}>
+                    {t('auth_admin_pass_label', 'Password')} <Text style={{ color: c.danger }}>*</Text>
+                  </Text>
+                  <View
+                    style={[
+                      styles.passWrap,
+                      { backgroundColor: c.paper, borderColor: c.line },
+                    ]}
+                  >
+                    <TextInput
+                      value={adminPassword}
+                      onChangeText={setAdminPassword}
+                      placeholder={t('auth_admin_pass_placeholder', 'Enter administrator password')}
+                      placeholderTextColor={c.inkMuted}
+                      secureTextEntry={!showPass}
+                      style={[styles.passInput, { color: c.ink }]}
+                    />
+                    <Pressable onPress={() => setShowPass((p) => !p)} style={styles.eyeBtn}>
+                      {showPass ? (
+                        <EyeOff size={18} color={c.inkSoft} />
+                      ) : (
+                        <Eye size={18} color={c.inkSoft} />
+                      )}
+                    </Pressable>
+                  </View>
                 </View>
 
-                <TalukaChipPicker label={t('signup_taluka', 'Taluka / District')} value={taluka} onChange={setTaluka} />
-
-                {signupRole === 'customer' ? (
-                  <InputField
-                    label="Address *"
-                    value={address}
-                    onChangeText={setAddress}
-                    placeholder="House No, Village/Town, Landmark, Goa"
-                    multiline
+                <View style={styles.authBtnRow}>
+                  <PrimaryButton
+                    title={t('auth_btn_back')}
+                    variant="ghost"
+                    size="lg"
+                    icon={ArrowLeft}
+                    onPress={() => {
+                      setLoginStep('phone');
+                      setError('');
+                      setAdminPassword('');
+                    }}
                   />
-                ) : (
-                  <>
-                    <InputField
-                      label="Experience (Years)"
-                      value={experienceYears}
-                      onChangeText={(t) => setExperienceYears(t.replace(/\D/g, ''))}
-                      keyboardType="number-pad"
-                      placeholder="e.g. 5"
-                    />
-                    <InputField
-                      label="Safety / Certification Details"
-                      value={safetyCert}
-                      onChangeText={setSafetyCert}
-                      placeholder="e.g. CPCRI Climber / 5+ yrs"
-                    />
-                  </>
-                )}
-
-                <PrimaryButton title="Create Account" onPress={handleSignup} loading={loading} />
+                  <PrimaryButton
+                    title={t('tab_login', 'Log In')}
+                    variant="primary"
+                    size="lg"
+                    icon={LogIn}
+                    loading={loading}
+                    onPress={handleAdminPasswordSubmit}
+                    style={{ flex: 1 }}
+                  />
+                </View>
               </View>
             )}
-          </Card>
+
+            {/* SECTION 2: SIGN UP */}
+            {mode === 'signup' && (
+              <View>
+                <InputField
+                  label={t('signup_full_name')}
+                  placeholder={t('signup_full_name_placeholder')}
+                  value={fullName}
+                  onChangeText={setFullName}
+                  required
+                />
+
+                <InputField
+                  label={t('signup_phone')}
+                  placeholder={t('signup_phone_placeholder')}
+                  value={signupPhone}
+                  onChangeText={(val) => setSignupPhone(val.replace(/\D/g, '').slice(0, 10))}
+                  keyboardType="phone-pad"
+                  required
+                />
+
+                <TalukaChipPicker
+                  label={`${t('signup_taluka')} *`}
+                  value={taluka}
+                  onChange={setTaluka}
+                />
+
+                <InputField
+                  label={t('signup_address')}
+                  placeholder={t('signup_address_placeholder')}
+                  value={address}
+                  onChangeText={setAddress}
+                  required
+                />
+
+                <View style={{ marginTop: 10 }}>
+                  <PrimaryButton
+                    title={t('signup_btn_continue')}
+                    variant="gold"
+                    size="lg"
+                    icon={ArrowRight}
+                    loading={loading}
+                    onPress={handleSignupSubmit}
+                  />
+                </View>
+              </View>
+            )}
+          </View>
         </ScrollView>
       </KeyboardAvoidingView>
+
+      {/* Dark Language Modal */}
+      <Modal
+        visible={langModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setLangModalOpen(false)}
+      >
+        <Pressable style={styles.modalBackdrop} onPress={() => setLangModalOpen(false)}>
+          <View style={[styles.langBox, { backgroundColor: c.paper, borderColor: c.line }]}>
+            <Text style={[styles.langTitle, { color: c.ink }]}>{t('select_language')}</Text>
+            {LANGUAGES.map((l) => {
+              const selected = l.code === language;
+              return (
+                <Pressable
+                  key={l.code}
+                  onPress={() => {
+                    setLanguage(l.code);
+                    setLangModalOpen(false);
+                  }}
+                  style={[
+                    styles.langOpt,
+                    { borderColor: c.line },
+                    selected && { backgroundColor: c.tealSoft, borderColor: c.teal },
+                  ]}
+                >
+                  <Text style={[styles.langOptTxt, { color: c.ink }]}>
+                    {l.flag}  {l.nativeName}
+                  </Text>
+                  {selected && <Check size={16} color={c.teal} />}
+                </Pressable>
+              );
+            })}
+          </View>
+        </Pressable>
+      </Modal>
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: COLORS.navy },
-  scroll: { padding: 18, paddingBottom: 36, flexGrow: 1, justifyContent: 'center' },
-  langRow: { flexDirection: 'row', justifyContent: 'flex-end', gap: 6, marginBottom: 12 },
-  langBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.2)',
+  root: {
+    flex: 1,
+    backgroundColor: COLORS.navy,
   },
-  langBtnActive: { backgroundColor: COLORS.teal, borderColor: COLORS.teal },
-  langText: { color: '#CBD5E1', fontSize: 11.5, fontWeight: '700' },
-  langTextActive: { color: COLORS.white },
-  hero: { alignItems: 'center', marginBottom: 18 },
-  logo: { width: 64, height: 64, borderRadius: 14, marginBottom: 8 },
-  brand: { color: COLORS.white, fontSize: 28, fontWeight: '800', letterSpacing: -0.4 },
-  tagline: { color: '#94A3B8', fontSize: 11, fontWeight: '700', letterSpacing: 1.4, marginTop: 3 },
-  card: { padding: 18, borderRadius: 16 },
-  tabRow: {
+  topLangBar: {
+    alignItems: 'flex-end',
+    paddingHorizontal: 18,
+    paddingTop: 10,
+  },
+  darkLangPill: {
     flexDirection: 'row',
-    borderBottomWidth: 1.5,
-    borderBottomColor: COLORS.line,
-    marginBottom: 16,
-  },
-  tabBtn: { flex: 1, paddingBottom: 10, alignItems: 'center' },
-  tabBtnActive: { borderBottomWidth: 2.5, borderBottomColor: COLORS.teal },
-  tabText: { fontWeight: '700', color: COLORS.inkSoft, fontSize: 15 },
-  tabTextActive: { color: COLORS.ink },
-  descText: { fontSize: 13, color: COLORS.inkSoft, marginBottom: 14 },
-  adminCard: {
-    backgroundColor: COLORS.cream,
-    borderRadius: 10,
-    padding: 12,
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: 'rgba(255, 255, 255, 0.12)',
     borderWidth: 1,
-    borderColor: COLORS.line,
+    borderColor: 'rgba(255, 255, 255, 0.22)',
+    borderRadius: 20,
+    paddingHorizontal: 12,
+    paddingVertical: 5,
+  },
+  darkLangText: {
+    color: '#FFFFFF',
+    fontSize: 12.5,
+    fontFamily: FONTS.bodySemi,
+  },
+  scroll: {
+    flexGrow: 1,
+    justifyContent: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 24,
+  },
+  brandHeader: {
+    alignItems: 'center',
+    marginBottom: 24,
+  },
+  logo: {
+    width: 68,
+    height: 68,
+    borderRadius: 16,
     marginBottom: 14,
   },
-  eyeBtn: { position: 'absolute', right: 12, top: 34, padding: 4 },
-  errorBox: {
-    backgroundColor: COLORS.dangerSoft,
-    padding: 11,
-    borderRadius: 9,
-    marginBottom: 12,
+  brandTitle: {
+    color: '#FFFFFF',
+    fontSize: 26,
+    fontFamily: FONTS.display,
+    letterSpacing: -0.2,
   },
-  errorText: { color: COLORS.danger, fontSize: 13, fontWeight: '600' },
-  roleLabel: {
-    fontSize: 11.5,
-    fontWeight: '700',
-    color: COLORS.inkSoft,
-    textTransform: 'uppercase',
+  brandTagline: {
+    color: '#8FB0C0',
+    fontSize: 12,
+    fontFamily: FONTS.bodySemi,
+    letterSpacing: 0.6,
+    marginTop: 4,
+    textAlign: 'center',
+  },
+  authCard: {
+    borderRadius: 16,
+    paddingHorizontal: 22,
+    paddingVertical: 26,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 14 },
+    shadowOpacity: 0.3,
+    shadowRadius: 24,
+    elevation: 8,
+  },
+  tabsRow: {
+    flexDirection: 'row',
+    borderBottomWidth: 2,
+    marginBottom: 22,
+    gap: 6,
+  },
+  tabBtn: {
+    flex: 1,
+    paddingVertical: 11,
+    alignItems: 'center',
+    borderBottomWidth: 3,
+    borderBottomColor: 'transparent',
+    marginBottom: -2,
+  },
+  tabText: {
+    fontSize: 15,
+    fontFamily: FONTS.bodyBold,
+  },
+  errorBox: {
+    marginBottom: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 8,
+    backgroundColor: 'rgba(179, 64, 44, 0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(179, 64, 44, 0.2)',
+  },
+  errorText: {
+    fontSize: 13,
+    fontFamily: FONTS.bodySemi,
+  },
+  subInfo: {
+    fontSize: 13,
+    fontFamily: FONTS.body,
+    marginBottom: 14,
+  },
+  adminIdentityBox: {
+    padding: 12,
+    borderRadius: 8,
+    borderWidth: 1,
+    marginBottom: 14,
+  },
+  identityLine: {
+    fontSize: 13.5,
+    fontFamily: FONTS.body,
+  },
+  identityRole: {
+    fontSize: 12,
+    fontFamily: FONTS.bodySemi,
+    marginTop: 2,
+  },
+  passLabel: {
+    fontSize: 13,
+    fontFamily: FONTS.bodySemi,
     marginBottom: 6,
   },
-  roleRow: { flexDirection: 'row', gap: 8, marginBottom: 12 },
-  roleChip: {
-    flex: 1,
-    paddingVertical: 10,
-    paddingHorizontal: 8,
-    borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: COLORS.line,
+  passWrap: {
+    flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: COLORS.cream,
+    borderWidth: 1,
+    borderRadius: 8,
+    height: 44,
+    paddingHorizontal: 12,
   },
-  roleChipActive: { borderColor: COLORS.teal, backgroundColor: COLORS.tealSoft },
-  roleChipText: { fontWeight: '600', color: COLORS.inkSoft, fontSize: 12.5, textAlign: 'center' },
-  roleChipTextActive: { color: COLORS.tealDark, fontWeight: '700' },
+  passInput: {
+    flex: 1,
+    fontSize: 14,
+    fontFamily: FONTS.body,
+  },
+  eyeBtn: {
+    padding: 6,
+  },
+  authBtnRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 8,
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(8,26,40,0.6)',
+    justifyContent: 'center',
+    padding: 24,
+  },
+  langBox: {
+    borderRadius: 16,
+    padding: 18,
+    borderWidth: 1,
+  },
+  langTitle: {
+    fontSize: 16,
+    fontFamily: FONTS.display,
+    marginBottom: 12,
+  },
+  langOpt: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 11,
+    paddingHorizontal: 12,
+    borderRadius: 10,
+    borderWidth: 1,
+    marginBottom: 8,
+  },
+  langOptTxt: {
+    fontSize: 14.5,
+    fontFamily: FONTS.bodySemi,
+  },
 });

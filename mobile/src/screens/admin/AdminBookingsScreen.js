@@ -1,23 +1,33 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import {
-  View,
-  Text,
-  FlatList,
-  StyleSheet,
-  TouchableOpacity,
-  TextInput,
-  ScrollView,
-  Image,
-  Modal,
   Alert,
+  FlatList,
+  Image,
   Linking,
+  Modal,
+  Pressable,
   RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { COLORS } from '../../theme/colors';
+import {
+  Search,
+  UserPlus,
+  PhoneCall,
+  Phone,
+  Check,
+  MapPin,
+  ChevronRight,
+  Hammer,
+  ClipboardList,
+} from 'lucide-react-native';
+import { FONTS, useThemeColors } from '../../theme/colors';
 import { adminAPI, servicesAPI } from '../../services/api';
 import { getServiceImageSource } from '../../utils/serviceImages';
-import { Card, Badge, PrimaryButton, EmptyState, LoadingSpinner } from '../../components/ui';
+import { Badge, Card, EmptyState, LoadingSpinner, PrimaryButton } from '../../components/ui';
 
 function formatBookingShortDate(rawDate) {
   if (!rawDate) return '—';
@@ -31,6 +41,7 @@ function formatBookingShortDate(rawDate) {
 }
 
 export function AdminBookingsScreen() {
+  const c = useThemeColors();
   const [bookings, setBookings] = useState([]);
   const [services, setServices] = useState([]);
   const [professionals, setProfessionals] = useState([]);
@@ -68,8 +79,8 @@ export function AdminBookingsScreen() {
 
   const tabs = [
     { key: 'all', label: `All (${bookings.length})` },
-    ...(pendingCallCount > 0 ? [{ key: 'pending_call', label: `📞 Urgent Call (${pendingCallCount})` }] : []),
-    { key: 'requested', label: `Pending (${bookings.filter((b) => b.status === 'requested').length})` },
+    ...(pendingCallCount > 0 ? [{ key: 'pending_call', label: `📞 Urgent Call Needed (${pendingCallCount})` }] : []),
+    { key: 'requested', label: `Pending Assignment (${bookings.filter((b) => b.status === 'requested').length})` },
     { key: 'assigned', label: `Assigned (${bookings.filter((b) => b.status === 'assigned').length})` },
     { key: 'in_progress', label: `In Progress (${bookings.filter((b) => b.status === 'in_progress').length})` },
     { key: 'completed', label: `Completed (${bookings.filter((b) => b.status === 'completed').length})` },
@@ -131,33 +142,38 @@ export function AdminBookingsScreen() {
   if (loading) return <LoadingSpinner label="Loading booking operations..." />;
 
   return (
-    <View style={styles.page}>
+    <View style={[styles.page, { backgroundColor: c.cream }]}>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
-        style={styles.tabStrip}
-        contentContainerStyle={{ paddingHorizontal: 14, gap: 8, alignItems: 'center' }}
+        style={[styles.tabStrip, { borderBottomColor: c.line }]}
+        contentContainerStyle={{ paddingHorizontal: 18, gap: 8, alignItems: 'center' }}
       >
         {tabs.map((tab) => {
           const active = statusFilter === tab.key;
           return (
-            <TouchableOpacity
+            <Pressable
               key={tab.key}
-              style={[styles.tabPill, active && styles.tabPillActive]}
+              style={[
+                styles.tabPill,
+                { borderColor: active ? c.navy : c.line, backgroundColor: active ? c.navy : c.paper },
+              ]}
               onPress={() => setStatusFilter(tab.key)}
             >
-              <Text style={[styles.tabText, active && styles.tabTextActive]}>{tab.label}</Text>
-            </TouchableOpacity>
+              <Text style={[styles.tabText, { color: active ? '#FFFFFF' : c.inkSoft }]}>
+                {tab.label}
+              </Text>
+            </Pressable>
           );
         })}
       </ScrollView>
 
-      <View style={styles.searchWrap}>
-        <Ionicons name="search" size={16} color={COLORS.inkSoft} />
+      <View style={[styles.searchWrap, { backgroundColor: c.paper, borderColor: c.line }]}>
+        <Search size={16} color={c.inkSoft} />
         <TextInput
-          style={styles.searchInput}
+          style={[styles.searchInput, { color: c.ink }]}
           placeholder="Search by booking #, customer, service, or Taluka..."
-          placeholderTextColor={COLORS.inkMuted}
+          placeholderTextColor={c.inkMuted}
           value={searchQuery}
           onChangeText={setSearchQuery}
         />
@@ -167,27 +183,39 @@ export function AdminBookingsScreen() {
         data={filtered}
         keyExtractor={(item) => String(item.id)}
         contentContainerStyle={styles.listContent}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadData(); }} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              loadData();
+            }}
+          />
+        }
         ListEmptyComponent={
           <EmptyState
-            icon="clipboard-outline"
+            icon={ClipboardList}
             title="No bookings match this filter"
-            subtitle="Try clearing your search or switching status filters."
+            message="Try clearing your search or switching status filters."
           />
         }
         renderItem={({ item: b }) => {
           const svc = services.find((s) => s.id === b.service_id);
           const pro = professionals.find((p) => p.id === b.professional_id);
-          const needsUrgentCall = b.booking_type === 'urgent' && !b.call_confirmed && b.status === 'requested';
+          const needsUrgentCall =
+            b.booking_type === 'urgent' && !b.call_confirmed && b.status === 'requested';
           const amount = Number(b.actual_amount || b.quote_amount || 0);
 
           return (
             <Card style={styles.card}>
               <View style={styles.cardTop}>
-                <Image source={getServiceImageSource(svc || { name: b.service_name })} style={styles.thumb} />
+                <Image
+                  source={getServiceImageSource(svc || { name: b.service_name })}
+                  style={[styles.thumb, { borderColor: c.line }]}
+                />
                 <View style={{ flex: 1 }}>
                   <View style={styles.badgeRow}>
-                    <Text style={styles.numText}>{b.booking_number}</Text>
+                    <Text style={[styles.numText, { color: c.teal }]}>{b.booking_number}</Text>
                     <Badge status={b.status} />
                     {b.booking_type === 'urgent' && (
                       <View style={styles.urgentTag}>
@@ -195,36 +223,38 @@ export function AdminBookingsScreen() {
                       </View>
                     )}
                   </View>
-                  <Text style={styles.svcName}>{svc?.name || b.service_name || 'Service'}</Text>
-                  <Text style={styles.dateLine}>
-                    {formatBookingShortDate(b.scheduled_date)} · {b.scheduled_time_slot}
+                  <Text style={[styles.svcName, { color: c.ink }]}>
+                    {svc?.name || b.service_name || 'Service'}
+                  </Text>
+                  <Text style={[styles.dateLine, { color: c.inkSoft }]}>
+                    {formatBookingShortDate(b.scheduled_at || b.scheduled_date)}
                   </Text>
                 </View>
-                <Text style={styles.amount}>₹{amount.toFixed(0)}</Text>
+                <Text style={[styles.amount, { color: c.ink }]}>₹{amount.toFixed(0)}</Text>
               </View>
 
-              <View style={styles.metaBox}>
+              <View style={[styles.metaBox, { backgroundColor: c.cream, borderColor: c.line }]}>
                 <View style={styles.metaRow}>
-                  <Ionicons name="person-outline" size={14} color={COLORS.inkSoft} />
-                  <Text style={styles.metaText}>
+                  <Phone size={13} color={c.inkSoft} />
+                  <Text style={[styles.metaText, { color: c.ink }]}>
                     {b.customer_name || 'Customer'} {b.customer_phone ? `· ${b.customer_phone}` : ''}
                   </Text>
                   {b.customer_phone && (
-                    <TouchableOpacity onPress={() => Linking.openURL(`tel:${b.customer_phone}`)}>
-                      <Text style={styles.callLink}>Call</Text>
-                    </TouchableOpacity>
+                    <Pressable onPress={() => Linking.openURL(`tel:${b.customer_phone}`)}>
+                      <Text style={[styles.callLink, { color: c.teal }]}>Call</Text>
+                    </Pressable>
                   )}
                 </View>
                 <View style={styles.metaRow}>
-                  <Ionicons name="location-outline" size={14} color={COLORS.inkSoft} />
-                  <Text style={styles.metaText}>
-                    {b.address ? `${b.address}, ` : ''}{b.taluka} · {b.quantity || 1} units
+                  <MapPin size={13} color={c.inkSoft} />
+                  <Text style={[styles.metaText, { color: c.ink }]}>
+                    {b.address ? `${b.address}, ` : ''}{b.taluka} · {b.tree_count || b.quantity || 1} units
                   </Text>
                 </View>
                 {pro && (
                   <View style={styles.metaRow}>
-                    <Ionicons name="hammer-outline" size={14} color={COLORS.teal} />
-                    <Text style={[styles.metaText, { color: COLORS.teal, fontWeight: '700' }]}>
+                    <Hammer size={13} color={c.teal} />
+                    <Text style={[styles.metaText, { color: c.teal, fontFamily: FONTS.bodyBold }]}>
                       Climber: {pro.full_name} ({pro.phone})
                     </Text>
                   </View>
@@ -237,6 +267,7 @@ export function AdminBookingsScreen() {
                     title="Confirm Call"
                     variant="gold"
                     size="sm"
+                    icon={PhoneCall}
                     loading={actingId === b.id}
                     onPress={() => handleConfirmCall(b.id)}
                     style={{ flex: 1 }}
@@ -245,14 +276,15 @@ export function AdminBookingsScreen() {
 
                 {b.status === 'completed' ? (
                   <View style={styles.completedBadge}>
-                    <Ionicons name="checkmark-circle" size={15} color={COLORS.success} />
-                    <Text style={styles.completedText}>✓ Completed</Text>
+                    <Check size={15} color={c.success} strokeWidth={3} />
+                    <Text style={[styles.completedText, { color: c.success }]}>✓ Completed</Text>
                   </View>
                 ) : (
                   <PrimaryButton
                     title={b.professional_id ? 'Reassign Climber' : 'Assign Climber'}
-                    variant={b.professional_id ? 'navy' : 'teal'}
+                    variant={b.professional_id ? 'navy' : 'primary'}
                     size="sm"
+                    icon={UserPlus}
                     onPress={() => setAssignModalBooking(b)}
                     style={{ flex: 1 }}
                   />
@@ -263,7 +295,7 @@ export function AdminBookingsScreen() {
         }}
       />
 
-      {/* Assign Climber Modal */}
+      {/* Assign Climber Bottom Sheet Modal */}
       <Modal
         visible={!!assignModalBooking}
         transparent
@@ -271,39 +303,45 @@ export function AdminBookingsScreen() {
         onRequestClose={() => setAssignModalBooking(null)}
       >
         <View style={styles.modalBackdrop}>
-          <View style={styles.modalBox}>
-            <Text style={styles.modalTitle}>Assign Verified Climber</Text>
-            <Text style={styles.modalSub}>
+          <View style={[styles.modalBox, { backgroundColor: c.paper }]}>
+            <Text style={[styles.modalTitle, { color: c.ink }]}>Assign Verified Climber</Text>
+            <Text style={[styles.modalSub, { color: c.inkSoft }]}>
               {assignModalBooking?.booking_number} · {assignModalBooking?.taluka}
             </Text>
             <ScrollView style={{ maxHeight: 340 }}>
               {sortedModalPros.length === 0 ? (
-                <Text style={styles.emptyPros}>No approved climbers available yet. Approve climbers in Workforce.</Text>
+                <Text style={[styles.emptyPros, { color: c.inkSoft }]}>
+                  No approved climbers available yet. Approve climbers in Workforce.
+                </Text>
               ) : (
                 sortedModalPros.map((pro) => {
                   const sameZone = pro.taluka === assignModalBooking?.taluka;
                   return (
-                    <TouchableOpacity
+                    <Pressable
                       key={pro.id}
-                      style={[styles.proPickRow, sameZone && styles.proPickHighlight]}
+                      style={[
+                        styles.proPickRow,
+                        { backgroundColor: c.cream, borderColor: c.line },
+                        sameZone && { borderColor: c.teal, backgroundColor: c.tealSoft },
+                      ]}
                       onPress={() => handleAssignClimber(pro.id)}
                       disabled={actingId === assignModalBooking?.id}
                     >
                       <View style={{ flex: 1 }}>
                         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                          <Text style={styles.proPickName}>{pro.full_name}</Text>
+                          <Text style={[styles.proPickName, { color: c.ink }]}>{pro.full_name}</Text>
                           {sameZone && (
-                            <View style={styles.zoneTag}>
-                              <Text style={styles.zoneTagText}>Same Taluka</Text>
+                            <View style={[styles.zoneTag, { backgroundColor: c.tealSoft }]}>
+                              <Text style={[styles.zoneTagText, { color: c.teal }]}>Same Taluka</Text>
                             </View>
                           )}
                         </View>
-                        <Text style={styles.proPickMeta}>
+                        <Text style={[styles.proPickMeta, { color: c.inkSoft }]}>
                           {pro.taluka} · {pro.phone} · {pro.experience_years || 0} yrs exp
                         </Text>
                       </View>
-                      <Ionicons name="chevron-forward" size={18} color={COLORS.teal} />
-                    </TouchableOpacity>
+                      <ChevronRight size={18} color={c.teal} />
+                    </Pressable>
                   );
                 })
               )}
@@ -322,57 +360,38 @@ export function AdminBookingsScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: COLORS.cream },
-  tabStrip: { maxHeight: 52, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: COLORS.line },
-  tabPill: {
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 99,
-    borderWidth: 1,
-    borderColor: COLORS.line,
-    backgroundColor: COLORS.paper,
-  },
-  tabPillActive: { backgroundColor: COLORS.navy, borderColor: COLORS.navy },
-  tabText: { fontSize: 12, fontWeight: '700', color: COLORS.inkSoft },
-  tabTextActive: { color: '#FFFFFF' },
+  page: { flex: 1 },
+  tabStrip: { maxHeight: 54, paddingVertical: 8, borderBottomWidth: 1 },
+  tabPill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 99, borderWidth: 1 },
+  tabText: { fontSize: 12, fontFamily: FONTS.bodyBold },
   searchWrap: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginHorizontal: 14,
-    marginTop: 10,
+    marginHorizontal: 18,
+    marginTop: 12,
     marginBottom: 4,
     paddingHorizontal: 12,
     height: 42,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: COLORS.line,
-    backgroundColor: COLORS.paper,
   },
-  searchInput: { flex: 1, fontSize: 13.5, color: COLORS.ink },
-  listContent: { padding: 14, paddingBottom: 32 },
+  searchInput: { flex: 1, fontSize: 13.5, fontFamily: FONTS.body },
+  listContent: { padding: 18, paddingBottom: 80 },
   card: { marginBottom: 12 },
   cardTop: { flexDirection: 'row', gap: 10, alignItems: 'center', marginBottom: 10 },
-  thumb: { width: 48, height: 48, borderRadius: 9, borderWidth: 1, borderColor: COLORS.line },
+  thumb: { width: 48, height: 48, borderRadius: 9, borderWidth: 1 },
   badgeRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 2 },
-  numText: { fontSize: 12, fontWeight: '800', color: COLORS.teal },
+  numText: { fontSize: 12, fontFamily: FONTS.monoSemi },
   urgentTag: { backgroundColor: '#FEE2E2', paddingHorizontal: 5, paddingVertical: 1.5, borderRadius: 4 },
-  urgentText: { fontSize: 9.5, fontWeight: '800', color: COLORS.danger },
-  svcName: { fontSize: 14.5, fontWeight: '800', color: COLORS.ink },
-  dateLine: { fontSize: 11.5, color: COLORS.inkSoft, marginTop: 1 },
-  amount: { fontSize: 15, fontWeight: '800', color: COLORS.ink },
-  metaBox: {
-    backgroundColor: COLORS.cream,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: COLORS.line,
-    padding: 9,
-    gap: 4,
-    marginBottom: 10,
-  },
+  urgentText: { fontSize: 9.5, fontFamily: FONTS.bodyBold, color: '#B3402C' },
+  svcName: { fontSize: 14.5, fontFamily: FONTS.display },
+  dateLine: { fontSize: 11.5, fontFamily: FONTS.body, marginTop: 1 },
+  amount: { fontSize: 15, fontFamily: FONTS.monoBold },
+  metaBox: { borderRadius: 8, borderWidth: 1, padding: 9, gap: 5, marginBottom: 10 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  metaText: { flex: 1, fontSize: 12, color: COLORS.ink },
-  callLink: { fontSize: 12, fontWeight: '800', color: COLORS.teal },
+  metaText: { flex: 1, fontSize: 12, fontFamily: FONTS.body },
+  callLink: { fontSize: 12, fontFamily: FONTS.bodyBold },
   actionsRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   completedBadge: {
     flex: 1,
@@ -384,12 +403,12 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     borderRadius: 8,
   },
-  completedText: { fontSize: 12.5, fontWeight: '800', color: COLORS.success },
-  modalBackdrop: { flex: 1, backgroundColor: 'rgba(8,26,40,0.58)', justifyContent: 'flex-end' },
-  modalBox: { backgroundColor: COLORS.paper, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 18, paddingBottom: 28 },
-  modalTitle: { fontSize: 17, fontWeight: '800', color: COLORS.ink },
-  modalSub: { fontSize: 12.5, color: COLORS.inkSoft, marginBottom: 12, marginTop: 2 },
-  emptyPros: { fontSize: 13, color: COLORS.inkSoft, textAlign: 'center', paddingVertical: 20 },
+  completedText: { fontSize: 12.5, fontFamily: FONTS.bodyBold },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(8,26,40,0.6)', justifyContent: 'flex-end' },
+  modalBox: { borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, paddingBottom: 28 },
+  modalTitle: { fontSize: 17, fontFamily: FONTS.display },
+  modalSub: { fontSize: 12.5, fontFamily: FONTS.body, marginBottom: 12, marginTop: 2 },
+  emptyPros: { fontSize: 13, fontFamily: FONTS.body, textAlign: 'center', paddingVertical: 20 },
   proPickRow: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -397,13 +416,10 @@ const styles = StyleSheet.create({
     padding: 12,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: COLORS.line,
-    backgroundColor: COLORS.cream,
     marginBottom: 8,
   },
-  proPickHighlight: { borderColor: COLORS.teal, backgroundColor: '#EDF7F5' },
-  proPickName: { fontSize: 14, fontWeight: '800', color: COLORS.ink },
-  zoneTag: { backgroundColor: COLORS.tealPale, paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
-  zoneTagText: { fontSize: 10, fontWeight: '800', color: COLORS.teal },
-  proPickMeta: { fontSize: 12, color: COLORS.inkSoft, marginTop: 2 },
+  proPickName: { fontSize: 14, fontFamily: FONTS.bodyBold },
+  zoneTag: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
+  zoneTagText: { fontSize: 10, fontFamily: FONTS.bodyBold },
+  proPickMeta: { fontSize: 12, fontFamily: FONTS.body, marginTop: 2 },
 });

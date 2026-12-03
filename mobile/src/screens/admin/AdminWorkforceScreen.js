@@ -1,31 +1,45 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import {
-  View,
-  Text,
-  FlatList,
-  StyleSheet,
-  TouchableOpacity,
-  TextInput,
-  ScrollView,
-  Modal,
   Alert,
+  FlatList,
+  Image,
   Linking,
+  Modal,
+  Pressable,
   RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  Text,
+  TextInput,
+  View,
 } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { COLORS } from '../../theme/colors';
+import * as ImagePicker from 'expo-image-picker';
+import {
+  Search,
+  UserPlus,
+  UserCheck,
+  Phone,
+  Trash2,
+  CheckCircle2,
+  XCircle,
+  Users,
+  Upload,
+} from 'lucide-react-native';
+import { FONTS, useThemeColors } from '../../theme/colors';
 import { adminAPI, servicesAPI } from '../../services/api';
 import {
-  Card,
   Badge,
-  PrimaryButton,
-  InputField,
-  TalukaChipPicker,
+  Card,
   EmptyState,
+  InputField,
   LoadingSpinner,
+  PrimaryButton,
+  TalukaChipPicker,
 } from '../../components/ui';
 
 export function AdminWorkforceScreen() {
+  const c = useThemeColors();
   const [professionals, setProfessionals] = useState([]);
   const [services, setServices] = useState([]);
   const [statusFilter, setStatusFilter] = useState('all');
@@ -33,11 +47,18 @@ export function AdminWorkforceScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
+  // VerificationModal state matching VerificationModal.jsx
+  const [verifyingPro, setVerifyingPro] = useState(null);
+
+  // CreateProfessionalModal state matching CreateProfessionalModal.jsx
   const [showCreate, setShowCreate] = useState(false);
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [taluka, setTaluka] = useState('North Goa');
   const [expYears, setExpYears] = useState('2');
+  const [safetyCert, setSafetyCert] = useState('');
+  const [insuranceCover, setInsuranceCover] = useState(false);
+  const [insuranceImg, setInsuranceImg] = useState('');
   const [selectedSkills, setSelectedSkills] = useState([]);
   const [submitting, setSubmitting] = useState(false);
 
@@ -59,9 +80,10 @@ export function AdminWorkforceScreen() {
     loadWorkforce();
   }, [loadWorkforce]);
 
-  const handleVerify = async (pro, decision) => {
+  const handleVerifyDecision = async (pro, decision) => {
     try {
       await adminAPI.verifyProfessional(pro.id, decision);
+      setVerifyingPro(null);
       await loadWorkforce();
     } catch (err) {
       Alert.alert('Action Failed', err.message || 'Could not update climber status.');
@@ -86,6 +108,18 @@ export function AdminWorkforceScreen() {
     ]);
   };
 
+  const handlePickInsurance = async () => {
+    const res = await ImagePicker.launchImageLibraryAsync({
+      mediaTypes: ['images'],
+      quality: 0.5,
+      base64: true,
+    });
+    if (!res.canceled && res.assets?.[0]) {
+      const a = res.assets[0];
+      setInsuranceImg(a.base64 ? `data:image/jpeg;base64,${a.base64}` : a.uri);
+    }
+  };
+
   const handleCreate = async () => {
     if (!fullName.trim()) {
       Alert.alert('Required', 'Please enter climber full name.');
@@ -96,19 +130,29 @@ export function AdminWorkforceScreen() {
       Alert.alert('Invalid Phone', 'Please enter a valid 10-digit mobile number.');
       return;
     }
+    if (insuranceCover && !insuranceImg) {
+      Alert.alert('Required', 'Insurance Cover document image is required when Insurance Cover is Yes.');
+      return;
+    }
     setSubmitting(true);
     try {
       await adminAPI.createProfessional({
         full_name: fullName.trim(),
         phone: cleanDigits,
         taluka,
-        experience_years: Number(expYears) || 0,
+        experience_years: Number(expYears) || 1,
+        safety_cert: safetyCert.trim(),
+        insurance_cover: insuranceCover,
+        insurance_cover_img: insuranceCover ? insuranceImg : null,
         skills: selectedSkills,
       });
       setShowCreate(false);
       setFullName('');
       setPhone('');
       setExpYears('2');
+      setSafetyCert('');
+      setInsuranceCover(false);
+      setInsuranceImg('');
       setSelectedSkills([]);
       await loadWorkforce();
       Alert.alert('Onboarded', `${fullName.trim()} added to verified climbers.`);
@@ -133,46 +177,53 @@ export function AdminWorkforceScreen() {
   if (loading) return <LoadingSpinner label="Loading Goa climber workforce..." />;
 
   return (
-    <View style={styles.page}>
-      <View style={styles.topActions}>
+    <View style={[styles.page, { backgroundColor: c.cream }]}>
+      <View style={[styles.topActions, { borderBottomColor: c.line }]}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
           {[
-            { key: 'all', label: `All (${professionals.length})` },
+            { key: 'all', label: `All Professionals (${professionals.length})` },
             {
               key: 'pending_verification',
-              label: `Pending (${professionals.filter((p) => p.status === 'pending_verification').length})`,
+              label: `Pending Verification (${professionals.filter((p) => p.status === 'pending_verification').length})`,
             },
             {
               key: 'approved',
-              label: `Approved (${professionals.filter((p) => p.status === 'approved').length})`,
+              label: `Approved & Active (${professionals.filter((p) => p.status === 'approved').length})`,
             },
-          ].map((tab) => (
-            <TouchableOpacity
-              key={tab.key}
-              style={[styles.pill, statusFilter === tab.key && styles.pillActive]}
-              onPress={() => setStatusFilter(tab.key)}
-            >
-              <Text style={[styles.pillText, statusFilter === tab.key && styles.pillTextActive]}>
-                {tab.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
+          ].map((tab) => {
+            const active = statusFilter === tab.key;
+            return (
+              <Pressable
+                key={tab.key}
+                style={[
+                  styles.pill,
+                  { borderColor: active ? c.navy : c.line, backgroundColor: active ? c.navy : c.paper },
+                ]}
+                onPress={() => setStatusFilter(tab.key)}
+              >
+                <Text style={[styles.pillText, { color: active ? '#FFFFFF' : c.inkSoft }]}>
+                  {tab.label}
+                </Text>
+              </Pressable>
+            );
+          })}
         </ScrollView>
 
         <PrimaryButton
-          title="+ Onboard"
+          title="Onboard Professional"
           variant="gold"
           size="sm"
+          icon={UserPlus}
           onPress={() => setShowCreate(true)}
         />
       </View>
 
-      <View style={styles.searchWrap}>
-        <Ionicons name="search" size={16} color={COLORS.inkSoft} />
+      <View style={[styles.searchWrap, { backgroundColor: c.paper, borderColor: c.line }]}>
+        <Search size={16} color={c.inkSoft} />
         <TextInput
-          style={styles.searchInput}
-          placeholder="Search climbers by name, phone, or Taluka..."
-          placeholderTextColor={COLORS.inkMuted}
+          style={[styles.searchInput, { color: c.ink }]}
+          placeholder="Search professionals by name, phone, or Taluka..."
+          placeholderTextColor={c.inkMuted}
           value={searchQuery}
           onChangeText={setSearchQuery}
         />
@@ -182,53 +233,61 @@ export function AdminWorkforceScreen() {
         data={filtered}
         keyExtractor={(item) => String(item.id)}
         contentContainerStyle={styles.listContent}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); loadWorkforce(); }} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => {
+              setRefreshing(true);
+              loadWorkforce();
+            }}
+          />
+        }
         ListEmptyComponent={
-          <EmptyState icon="people-outline" title="No climbers found" subtitle="Onboard a climber or adjust filters." />
+          <EmptyState
+            icon={Users}
+            title="No climbers found"
+            message="Onboard a climber or adjust your filters."
+          />
         }
         renderItem={({ item: p }) => (
           <Card style={styles.card}>
             <View style={styles.cardRow}>
-              <View style={styles.avatar}>
+              <View style={[styles.avatar, { backgroundColor: c.navy }]}>
                 <Text style={styles.avatarText}>{(p.full_name || 'C').charAt(0).toUpperCase()}</Text>
               </View>
               <View style={{ flex: 1 }}>
                 <View style={styles.nameRow}>
-                  <Text style={styles.name}>{p.full_name}</Text>
+                  <Text style={[styles.name, { color: c.ink }]}>{p.full_name}</Text>
                   <Badge status={p.status} />
                 </View>
-                <Text style={styles.meta}>
+                <Text style={[styles.meta, { color: c.inkSoft }]}>
                   {p.taluka} · {p.experience_years || 0} yrs exp · {p.phone}
                 </Text>
               </View>
-              <TouchableOpacity style={styles.iconBtn} onPress={() => Linking.openURL(`tel:${p.phone}`)}>
-                <Ionicons name="call" size={16} color={COLORS.teal} />
-              </TouchableOpacity>
+              <Pressable
+                style={[styles.iconBtn, { backgroundColor: c.tealSoft }]}
+                onPress={() => Linking.openURL(`tel:${p.phone}`)}
+              >
+                <Phone size={16} color={c.teal} />
+              </Pressable>
             </View>
 
             <View style={styles.btnRow}>
               {p.status === 'pending_verification' && (
-                <>
-                  <PrimaryButton
-                    title="Approve"
-                    variant="teal"
-                    size="sm"
-                    onPress={() => handleVerify(p, 'approved')}
-                    style={{ flex: 1 }}
-                  />
-                  <PrimaryButton
-                    title="Reject"
-                    variant="danger"
-                    size="sm"
-                    onPress={() => handleVerify(p, 'rejected')}
-                    style={{ flex: 1 }}
-                  />
-                </>
+                <PrimaryButton
+                  title="Review & Verify"
+                  variant="primary"
+                  size="sm"
+                  icon={UserCheck}
+                  onPress={() => setVerifyingPro(p)}
+                  style={{ flex: 1 }}
+                />
               )}
               <PrimaryButton
                 title="Remove"
-                variant="ghost"
+                variant="danger"
                 size="sm"
+                icon={Trash2}
                 onPress={() => handleDelete(p)}
                 style={p.status === 'pending_verification' ? {} : { flex: 1 }}
               />
@@ -237,46 +296,163 @@ export function AdminWorkforceScreen() {
         )}
       />
 
-      <Modal visible={showCreate} transparent animationType="slide" onRequestClose={() => setShowCreate(false)}>
+      {/* Verification Modal matching VerificationModal.jsx */}
+      <Modal
+        visible={!!verifyingPro}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setVerifyingPro(null)}
+      >
         <View style={styles.modalBackdrop}>
-          <View style={styles.modalBox}>
-            <Text style={styles.modalTitle}>Onboard Verified Climber</Text>
+          <View style={[styles.modalBox, { backgroundColor: c.paper }]}>
+            <Text style={[styles.modalTitle, { color: c.ink }]}>
+              Review Professional: {verifyingPro?.full_name}
+            </Text>
+            <Text style={[styles.verSub, { color: c.inkSoft }]}>
+              {verifyingPro?.phone} · Taluka: {verifyingPro?.taluka}
+            </Text>
+
+            <View style={[styles.kpiLine, { borderBottomColor: c.line }]}>
+              <Text style={{ color: c.inkSoft }}>Climbing Experience</Text>
+              <Text style={{ color: c.ink, fontFamily: FONTS.bodyBold }}>
+                {verifyingPro?.experience_years || 0} years
+              </Text>
+            </View>
+            <View style={[styles.kpiLine, { borderBottomColor: c.line }]}>
+              <Text style={{ color: c.inkSoft }}>Safety Certification</Text>
+              <Text style={{ color: c.ink, fontFamily: FONTS.bodyBold }}>
+                {verifyingPro?.safety_cert || 'Self-Declared Experienced Climber'}
+              </Text>
+            </View>
+            <View style={[styles.kpiLine, { borderBottomColor: c.line }]}>
+              <Text style={{ color: c.inkSoft }}>Insurance Cover</Text>
+              <Text style={{ color: c.ink, fontFamily: FONTS.bodyBold }}>
+                {verifyingPro?.insurance_cover ? 'Yes' : 'No'}
+              </Text>
+            </View>
+
+            {!!verifyingPro?.insurance_cover_img && (
+              <Image
+                source={{ uri: verifyingPro.insurance_cover_img }}
+                style={[styles.insPreview, { borderColor: c.line }]}
+                resizeMode="contain"
+              />
+            )}
+
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 14 }}>
+              <PrimaryButton
+                title="Cancel"
+                variant="ghost"
+                size="sm"
+                onPress={() => setVerifyingPro(null)}
+              />
+              <PrimaryButton
+                title="Reject Profile"
+                variant="danger"
+                size="sm"
+                icon={XCircle}
+                onPress={() => handleVerifyDecision(verifyingPro, 'rejected')}
+                style={{ flex: 1 }}
+              />
+              <PrimaryButton
+                title="Approve & Verify"
+                variant="primary"
+                size="sm"
+                icon={CheckCircle2}
+                onPress={() => handleVerifyDecision(verifyingPro, 'approved')}
+                style={{ flex: 1 }}
+              />
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* CreateProfessionalModal */}
+      <Modal
+        visible={showCreate}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowCreate(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={[styles.modalBox, { backgroundColor: c.paper }]}>
+            <Text style={[styles.modalTitle, { color: c.ink }]}>Onboard Verified Climber</Text>
             <ScrollView style={{ maxHeight: 420 }}>
-              <InputField label="Full Name" value={fullName} onChangeText={setFullName} placeholder="Ramesh Naik" />
+              <InputField label="Full Name" value={fullName} onChangeText={setFullName} placeholder="Ramesh Naik" required />
               <InputField
                 label="10-Digit Mobile Number"
                 value={phone}
-                onChangeText={(t) => setPhone(t.replace(/\D/g, '').slice(0, 10))}
+                onChangeText={(txt) => setPhone(txt.replace(/\D/g, '').slice(0, 10))}
                 keyboardType="phone-pad"
                 placeholder="9876543210"
+                required
               />
               <InputField
                 label="Experience (Years)"
                 value={expYears}
-                onChangeText={(t) => setExpYears(t.replace(/\D/g, ''))}
+                onChangeText={(txt) => setExpYears(txt.replace(/\D/g, ''))}
                 keyboardType="numeric"
               />
-              <Text style={styles.lbl}>Assigned Taluka</Text>
-              <TalukaChipPicker value={taluka} onChange={setTaluka} />
+              <InputField
+                label="Safety Certification"
+                value={safetyCert}
+                onChangeText={setSafetyCert}
+                placeholder="e.g. CPCRI Master Climber"
+              />
+              <TalukaChipPicker label="Assigned Taluka *" value={taluka} onChange={setTaluka} />
 
-              <Text style={[styles.lbl, { marginTop: 10 }]}>Certified Skills</Text>
+              <View style={styles.switchRow}>
+                <Text style={[styles.lbl, { color: c.ink, marginBottom: 0 }]}>
+                  Active Insurance Cover?
+                </Text>
+                <Switch
+                  value={insuranceCover}
+                  onValueChange={setInsuranceCover}
+                  trackColor={{ true: c.teal, false: c.line }}
+                />
+              </View>
+
+              {insuranceCover && (
+                <View style={{ marginBottom: 12 }}>
+                  <PrimaryButton
+                    title={insuranceImg ? 'Insurance Image Attached ✓' : 'Upload Insurance Cover Document'}
+                    variant="ghost"
+                    size="sm"
+                    icon={Upload}
+                    onPress={handlePickInsurance}
+                  />
+                </View>
+              )}
+
+              <Text style={[styles.lbl, { color: c.ink, marginTop: 6 }]}>Certified Skills</Text>
               <View style={styles.skillWrap}>
                 {services.map((s) => {
                   const active = selectedSkills.includes(s.id);
                   return (
-                    <TouchableOpacity
+                    <Pressable
                       key={s.id}
-                      style={[styles.skillChip, active && styles.skillChipActive]}
+                      style={[
+                        styles.skillChip,
+                        {
+                          borderColor: active ? c.teal : c.line,
+                          backgroundColor: active ? c.tealSoft : c.cream,
+                        },
+                      ]}
                       onPress={() =>
                         setSelectedSkills((prev) =>
                           prev.includes(s.id) ? prev.filter((x) => x !== s.id) : [...prev, s.id]
                         )
                       }
                     >
-                      <Text style={[styles.skillChipText, active && styles.skillChipTextActive]}>
+                      <Text
+                        style={[
+                          styles.skillChipText,
+                          { color: active ? c.teal : c.inkSoft },
+                        ]}
+                      >
                         {s.name}
                       </Text>
-                    </TouchableOpacity>
+                    </Pressable>
                   );
                 })}
               </View>
@@ -284,7 +460,7 @@ export function AdminWorkforceScreen() {
 
             <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
               <PrimaryButton title="Cancel" variant="ghost" onPress={() => setShowCreate(false)} style={{ flex: 1 }} />
-              <PrimaryButton title="Onboard Climber" variant="teal" loading={submitting} onPress={handleCreate} style={{ flex: 1.4 }} />
+              <PrimaryButton title="Onboard Climber" variant="primary" loading={submitting} onPress={handleCreate} style={{ flex: 1.4 }} />
             </View>
           </View>
         </View>
@@ -294,74 +470,50 @@ export function AdminWorkforceScreen() {
 }
 
 const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: COLORS.cream },
+  page: { flex: 1 },
   topActions: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: 8,
-    paddingHorizontal: 14,
+    paddingHorizontal: 18,
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.line,
   },
-  pill: {
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: 99,
-    borderWidth: 1,
-    borderColor: COLORS.line,
-    backgroundColor: COLORS.paper,
-  },
-  pillActive: { backgroundColor: COLORS.navy, borderColor: COLORS.navy },
-  pillText: { fontSize: 12, fontWeight: '700', color: COLORS.inkSoft },
-  pillTextActive: { color: '#FFF' },
+  pill: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 99, borderWidth: 1 },
+  pillText: { fontSize: 12, fontFamily: FONTS.bodyBold },
   searchWrap: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    marginHorizontal: 14,
-    marginTop: 10,
+    marginHorizontal: 18,
+    marginTop: 12,
     marginBottom: 4,
     paddingHorizontal: 12,
     height: 42,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: COLORS.line,
-    backgroundColor: COLORS.paper,
   },
-  searchInput: { flex: 1, fontSize: 13.5, color: COLORS.ink },
-  listContent: { padding: 14, paddingBottom: 32 },
+  searchInput: { flex: 1, fontSize: 13.5, fontFamily: FONTS.body },
+  listContent: { padding: 18, paddingBottom: 80 },
   card: { marginBottom: 12 },
   cardRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
-  avatar: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: COLORS.navy,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  avatarText: { color: COLORS.goldLight, fontWeight: '800', fontSize: 16 },
+  avatar: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { color: '#EFC873', fontFamily: FONTS.display, fontSize: 16 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
-  name: { fontSize: 14.5, fontWeight: '800', color: COLORS.ink },
-  meta: { fontSize: 12, color: COLORS.inkSoft, marginTop: 2 },
-  iconBtn: { padding: 8, borderRadius: 8, backgroundColor: COLORS.tealPale },
+  name: { fontSize: 14.5, fontFamily: FONTS.display },
+  meta: { fontSize: 12, fontFamily: FONTS.body, marginTop: 2 },
+  iconBtn: { padding: 8, borderRadius: 8 },
   btnRow: { flexDirection: 'row', gap: 8 },
-  modalBackdrop: { flex: 1, backgroundColor: 'rgba(8,26,40,0.58)', justifyContent: 'flex-end' },
-  modalBox: { backgroundColor: COLORS.paper, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 18, paddingBottom: 28 },
-  modalTitle: { fontSize: 17, fontWeight: '800', color: COLORS.ink, marginBottom: 12 },
-  lbl: { fontSize: 13, fontWeight: '700', color: COLORS.ink, marginBottom: 6 },
+  modalBackdrop: { flex: 1, backgroundColor: 'rgba(8,26,40,0.6)', justifyContent: 'flex-end' },
+  modalBox: { borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, paddingBottom: 28 },
+  modalTitle: { fontSize: 17, fontFamily: FONTS.display, marginBottom: 6 },
+  verSub: { fontSize: 12.5, fontFamily: FONTS.body, marginBottom: 12 },
+  kpiLine: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 9, borderBottomWidth: 1 },
+  insPreview: { width: '100%', height: 140, borderRadius: 8, borderWidth: 1, marginTop: 10 },
+  switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10 },
+  lbl: { fontSize: 13, fontFamily: FONTS.bodyBold, marginBottom: 6 },
   skillWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  skillChip: {
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: COLORS.line,
-    backgroundColor: COLORS.cream,
-  },
-  skillChipActive: { borderColor: COLORS.teal, backgroundColor: '#EDF7F5' },
-  skillChipText: { fontSize: 12, fontWeight: '600', color: COLORS.inkSoft },
-  skillChipTextActive: { color: COLORS.teal, fontWeight: '700' },
+  skillChip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1 },
+  skillChipText: { fontSize: 12, fontFamily: FONTS.bodySemi },
 });
