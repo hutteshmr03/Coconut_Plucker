@@ -40,7 +40,8 @@
           "cameraPermission": "Allow Paddeli to take tree or verification photos.",
           "microphonePermission": false
         }
-      ]
+      ],
+      "@react-native-community/datetimepicker"
     ],
     "extra": {
       "eas": {

@@ -23,7 +23,6 @@ import {
   ShieldAlert,
   Camera,
   Upload,
-  LogOut,
 } from 'lucide-react-native';
 import { COLORS, FONTS, useThemeColors } from '../../theme/colors';
 import { superAdminAPI, authAPI } from '../../services/api';
@@ -583,8 +582,6 @@ export function AccountProfileScreen() {
         <InputField label="Confirm New Password" value={confirmPw} onChangeText={setConfirmPw} secureTextEntry required />
         <PrimaryButton title="Change Password" variant="navy" loading={savingPw} onPress={handleChangePw} />
       </Card>
-
-      <PrimaryButton title={t('sign_out')} variant="ghost" icon={LogOut} onPress={logout} />
     </ScrollView>
   );
 }
@@ -610,7 +607,8 @@ const styles = StyleSheet.create({
     marginTop: 12,
     marginBottom: 4,
     paddingHorizontal: 12,
-    height: 42,
+    paddingVertical: 4,
+    minHeight: 44,
     borderRadius: 10,
     borderWidth: 1,
   },

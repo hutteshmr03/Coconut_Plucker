@@ -97,7 +97,7 @@ export function ProJobsScreen() {
         horizontal
         showsHorizontalScrollIndicator={false}
         style={[styles.filterBar, { borderBottomColor: c.line }]}
-        contentContainerStyle={{ paddingHorizontal: 18, gap: 8, alignItems: 'center' }}
+        contentContainerStyle={{ paddingHorizontal: 18, paddingVertical: 4, gap: 8, alignItems: 'center' }}
       >
         {filters.map((f) => {
           const active = filter === f.key;
@@ -180,9 +180,9 @@ export function ProJobsScreen() {
 
 const styles = StyleSheet.create({
   page: { flex: 1 },
-  filterBar: { maxHeight: 54, paddingVertical: 8, borderBottomWidth: 1 },
-  pill: { paddingHorizontal: 13, paddingVertical: 6, borderRadius: 99, borderWidth: 1 },
-  pillText: { fontSize: 12.5, fontFamily: FONTS.bodyBold },
+  filterBar: { flexGrow: 0, paddingVertical: 6, borderBottomWidth: 1 },
+  pill: { minHeight: 36, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 99, borderWidth: 1, justifyContent: 'center' },
+  pillText: { fontSize: 12.5, lineHeight: 18, fontFamily: FONTS.bodyBold },
   listContent: { padding: 18, paddingBottom: 80 },
-  heading: { fontSize: 17, fontFamily: FONTS.display, marginBottom: 14 },
+  heading: { fontSize: 17, lineHeight: 23, fontFamily: FONTS.display, marginBottom: 14 },
 });

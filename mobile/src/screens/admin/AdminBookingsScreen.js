@@ -147,7 +147,7 @@ export function AdminBookingsScreen() {
         horizontal
         showsHorizontalScrollIndicator={false}
         style={[styles.tabStrip, { borderBottomColor: c.line }]}
-        contentContainerStyle={{ paddingHorizontal: 18, gap: 8, alignItems: 'center' }}
+        contentContainerStyle={{ paddingHorizontal: 18, paddingVertical: 4, gap: 8, alignItems: 'center' }}
       >
         {tabs.map((tab) => {
           const active = statusFilter === tab.key;
@@ -361,9 +361,9 @@ export function AdminBookingsScreen() {
 
 const styles = StyleSheet.create({
   page: { flex: 1 },
-  tabStrip: { maxHeight: 54, paddingVertical: 8, borderBottomWidth: 1 },
-  tabPill: { paddingHorizontal: 12, paddingVertical: 6, borderRadius: 99, borderWidth: 1 },
-  tabText: { fontSize: 12, fontFamily: FONTS.bodyBold },
+  tabStrip: { flexGrow: 0, paddingVertical: 6, borderBottomWidth: 1 },
+  tabPill: { minHeight: 36, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 99, borderWidth: 1, justifyContent: 'center' },
+  tabText: { fontSize: 12.5, lineHeight: 18, fontFamily: FONTS.bodyBold },
   searchWrap: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -372,7 +372,8 @@ const styles = StyleSheet.create({
     marginTop: 12,
     marginBottom: 4,
     paddingHorizontal: 12,
-    height: 42,
+    paddingVertical: 4,
+    minHeight: 44,
     borderRadius: 10,
     borderWidth: 1,
   },

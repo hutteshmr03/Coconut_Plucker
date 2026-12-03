@@ -46,6 +46,7 @@ export function PrimaryButton({
   variant = 'teal', // 'primary' | 'teal' | 'gold' | 'ghost' | 'danger' | 'navy' | 'secondary'
   size = 'md', // 'sm' | 'md' | 'lg'
   icon: Icon,
+  iconPosition = 'left', // 'left' | 'right'
   style,
   textStyle,
 }) {
@@ -82,13 +83,14 @@ export function PrimaryButton({
     borderColor = c.line;
   }
 
-  // Exact disabled styling matching website BookingWizard & Button.jsx
   const computedOpacity = isSecondaryDisabled ? 0.7 : isInactive ? 0.45 : 1;
 
-  const padY = size === 'sm' ? 6 : size === 'lg' ? 12 : 9;
+  const padY = size === 'sm' ? 8 : size === 'lg' ? 12 : 10;
   const padX = size === 'sm' ? 12 : size === 'lg' ? 24 : 16;
-  const fontSize = size === 'sm' ? 12.5 : size === 'lg' ? 15 : 13.5;
+  const fontSize = size === 'sm' ? 12.5 : size === 'lg' ? 15 : 14;
+  const lineHeight = size === 'sm' ? 18 : size === 'lg' ? 22 : 20;
   const iconSize = size === 'sm' ? 14 : size === 'lg' ? 18 : 16;
+  const iconColor = isInactive && isPrimary ? c.disabledText : txtColor;
 
   return (
     <Pressable
@@ -103,6 +105,7 @@ export function PrimaryButton({
           paddingVertical: padY,
           paddingHorizontal: padX,
           borderRadius: size === 'sm' ? 6 : size === 'lg' ? 10 : 8,
+          minHeight: size === 'sm' ? 36 : size === 'lg' ? 46 : 40,
           opacity: pressed && !isInactive ? 0.86 : isInactive && isPrimary ? 0.7 : computedOpacity,
         },
         style,
@@ -112,19 +115,21 @@ export function PrimaryButton({
         <ActivityIndicator size="small" color={txtColor} />
       ) : (
         <View style={styles.btnInner}>
-          {Icon ? <Icon size={iconSize} color={isInactive && isPrimary ? c.disabledText : txtColor} /> : null}
+          {Icon && iconPosition === 'left' ? <Icon size={iconSize} color={iconColor} /> : null}
           <Text
             style={[
               styles.btnText,
               {
-                color: isInactive && isPrimary ? c.disabledText : txtColor,
+                color: iconColor,
                 fontSize,
+                lineHeight,
               },
               textStyle,
             ]}
           >
             {title}
           </Text>
+          {Icon && iconPosition === 'right' ? <Icon size={iconSize} color={iconColor} /> : null}
         </View>
       )}
     </Pressable>
@@ -236,7 +241,7 @@ export function EmptyState({ icon, title, message, subtitle, actionLabel, onActi
           <IconComp size={36} color={c.inkSoft} />
         </View>
       ) : typeof icon === 'string' && icon.length <= 4 ? (
-        <Text style={{ fontSize: 36, marginBottom: 8 }}>{icon}</Text>
+        <Text style={{ fontSize: 36, lineHeight: 44, marginBottom: 8 }}>{icon}</Text>
       ) : null}
       <Text style={[styles.emptyTitle, { color: c.ink }]}>{title}</Text>
       {!!desc && <Text style={[styles.emptyMsg, { color: c.inkSoft }]}>{desc}</Text>}
@@ -271,12 +276,13 @@ const styles = StyleSheet.create({
   },
   badge: {
     paddingHorizontal: 10,
-    paddingVertical: 4,
+    paddingVertical: 5,
     borderRadius: 20,
     alignSelf: 'flex-start',
   },
   badgeText: {
     fontSize: 11.5,
+    lineHeight: 16,
     fontFamily: FONTS.bodyBold,
     textTransform: 'capitalize',
   },
@@ -298,6 +304,7 @@ const styles = StyleSheet.create({
   },
   fieldLabel: {
     fontSize: 12,
+    lineHeight: 17,
     fontFamily: FONTS.bodyBold,
     color: COLORS.inkSoft,
     textTransform: 'uppercase',
@@ -308,13 +315,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 8,
     paddingHorizontal: 14,
-    paddingVertical: 9,
-    minHeight: 42,
+    paddingVertical: 10,
+    minHeight: 44,
     fontSize: 14.5,
+    lineHeight: 20,
     fontFamily: FONTS.body,
   },
   errText: {
     fontSize: 12,
+    lineHeight: 17,
     fontFamily: FONTS.bodyMedium,
     marginTop: 4,
   },
@@ -324,13 +333,16 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   chip: {
-    paddingHorizontal: 13,
+    minHeight: 36,
+    paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 999,
     borderWidth: 1,
+    justifyContent: 'center',
   },
   chipText: {
     fontSize: 13,
+    lineHeight: 18,
     fontFamily: FONTS.bodySemi,
   },
   emptyWrap: {
@@ -344,15 +356,16 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {
     fontSize: 17,
+    lineHeight: 23,
     fontFamily: FONTS.display,
     textAlign: 'center',
   },
   emptyMsg: {
     fontSize: 14.5,
+    lineHeight: 21,
     fontFamily: FONTS.body,
     textAlign: 'center',
     marginTop: 4,
-    lineHeight: 20,
   },
   loadingWrap: {
     flex: 1,
@@ -363,6 +376,7 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontSize: 14.5,
+    lineHeight: 20,
     fontFamily: FONTS.bodyMedium,
   },
 });

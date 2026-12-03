@@ -168,7 +168,6 @@ export function AppShell({
                     styles.bottomLabel,
                     { color: active ? c.teal : c.inkSoft },
                   ]}
-                  numberOfLines={1}
                 >
                   {tab.label}
                 </Text>
@@ -387,10 +386,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 20,
     paddingHorizontal: 12,
-    paddingVertical: 5,
+    paddingVertical: 6,
+    minHeight: 32,
   },
   langPillText: {
     fontSize: 12.5,
+    lineHeight: 17,
     fontFamily: FONTS.bodySemi,
   },
   userPill: {
@@ -400,10 +401,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 20,
     paddingHorizontal: 12,
-    paddingVertical: 5,
+    paddingVertical: 6,
+    minHeight: 32,
   },
   userPillName: {
     fontSize: 12.5,
+    lineHeight: 17,
     fontFamily: FONTS.bodySemi,
   },
   verifiedTag: {
@@ -465,6 +468,8 @@ const styles = StyleSheet.create({
   },
   bottomLabel: {
     fontSize: 11,
+    lineHeight: 15,
+    textAlign: 'center',
     fontFamily: FONTS.bodySemi,
   },
   drawerOverlay: {
@@ -576,10 +581,11 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.gold,
     borderRadius: 99,
     minWidth: 20,
-    height: 20,
+    minHeight: 20,
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 6,
+    paddingVertical: 2,
   },
   navCountText: {
     color: COLORS.navyDeep,

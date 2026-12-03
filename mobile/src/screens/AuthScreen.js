@@ -417,6 +417,7 @@ export function AuthScreen() {
                     variant="gold"
                     size="lg"
                     icon={ArrowRight}
+                    iconPosition="right"
                     loading={loading}
                     onPress={handleSignupSubmit}
                   />
@@ -593,12 +594,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     borderWidth: 1,
     borderRadius: 8,
-    height: 44,
+    minHeight: 44,
     paddingHorizontal: 12,
+    paddingVertical: 4,
   },
   passInput: {
     flex: 1,
-    fontSize: 14,
+    fontSize: 14.5,
+    lineHeight: 20,
     fontFamily: FONTS.body,
   },
   eyeBtn: {

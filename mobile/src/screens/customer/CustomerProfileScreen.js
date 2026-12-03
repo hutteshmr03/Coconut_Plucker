@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { Camera, Upload, Trash2, Save, LogOut } from 'lucide-react-native';
+import { Camera, Upload, Trash2, Save } from 'lucide-react-native';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
 import { customerAPI } from '../../services/api';
@@ -23,8 +23,7 @@ import {
 
 export function CustomerProfileScreen() {
   const c = useThemeColors();
-  const { user, logout, refreshUser } = useAuth();
-  const { t } = useLanguage();
+  const { user, refreshUser } = useAuth();
 
   const [fullName, setFullName] = useState(user?.full_name || '');
   const [phone, setPhone] = useState(user?.phone || '');
@@ -238,14 +237,6 @@ export function CustomerProfileScreen() {
             style={{ width: '100%' }}
           />
         </View>
-
-        <PrimaryButton
-          title={t('sign_out')}
-          variant="ghost"
-          icon={LogOut}
-          onPress={logout}
-          style={{ marginTop: 10 }}
-        />
       </Card>
     </ScrollView>
   );

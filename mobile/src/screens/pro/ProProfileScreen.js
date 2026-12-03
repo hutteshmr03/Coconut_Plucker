@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
-import { Save, Camera, Trash2, Upload, Check, LogOut } from 'lucide-react-native';
+import { Save, Camera, Trash2, Upload, Check } from 'lucide-react-native';
 import { COLORS, FONTS, useThemeColors } from '../../theme/colors';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
@@ -26,8 +26,7 @@ import {
 
 export function ProProfileScreen() {
   const c = useThemeColors();
-  const { user, logout, refreshUser } = useAuth();
-  const { t } = useLanguage();
+  const { user, refreshUser } = useAuth();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -269,14 +268,6 @@ export function ProProfileScreen() {
           loading={saving}
           onPress={handleSave}
           style={{ width: '100%' }}
-        />
-
-        <PrimaryButton
-          title={t('sign_out')}
-          variant="ghost"
-          icon={LogOut}
-          onPress={logout}
-          style={{ marginTop: 10 }}
         />
       </Card>
     </ScrollView>

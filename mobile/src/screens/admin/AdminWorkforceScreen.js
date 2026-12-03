@@ -179,7 +179,7 @@ export function AdminWorkforceScreen() {
   return (
     <View style={[styles.page, { backgroundColor: c.cream }]}>
       <View style={[styles.topActions, { borderBottomColor: c.line }]}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, paddingVertical: 4 }}>
           {[
             { key: 'all', label: `All Professionals (${professionals.length})` },
             {
@@ -480,8 +480,8 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderBottomWidth: 1,
   },
-  pill: { paddingHorizontal: 11, paddingVertical: 6, borderRadius: 99, borderWidth: 1 },
-  pillText: { fontSize: 12, fontFamily: FONTS.bodyBold },
+  pill: { minHeight: 36, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 99, borderWidth: 1, justifyContent: 'center' },
+  pillText: { fontSize: 12, lineHeight: 18, fontFamily: FONTS.bodyBold },
   searchWrap: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -490,7 +490,8 @@ const styles = StyleSheet.create({
     marginTop: 12,
     marginBottom: 4,
     paddingHorizontal: 12,
-    height: 42,
+    paddingVertical: 4,
+    minHeight: 44,
     borderRadius: 10,
     borderWidth: 1,
   },

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   Image,
   Modal,
+  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -10,13 +11,14 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import DateTimePicker from '@react-native-community/datetimepicker';
+import * as ImagePicker from 'expo-image-picker';
 import {
   Check,
   CheckCircle,
   ArrowRight,
   ArrowLeft,
   AlertCircle,
-  AlertTriangle,
   Plus,
   Minus,
   ShoppingCart,
@@ -24,7 +26,9 @@ import {
   ChevronDown,
   MapPin,
   Undo2,
-  Zap,
+  Camera,
+  Image as ImageIcon,
+  Calendar,
 } from 'lucide-react-native';
 import {
   servicesAPI,
@@ -35,13 +39,12 @@ import {
 import { openNativeRazorpay } from '../../services/razorpay';
 import { useAuth } from '../../context/AuthContext';
 import { useLanguage } from '../../context/LanguageContext';
-import { COLORS, FONTS, TALUKAS, useThemeColors } from '../../theme/colors';
+import { COLORS, FONTS, useThemeColors } from '../../theme/colors';
 import {
   getServiceImageSource,
   getTalukaDayConfig,
 } from '../../utils/serviceImages';
 import {
-  InputField,
   LoadingSpinner,
   PrimaryButton,
   TalukaChipPicker,
@@ -57,6 +60,13 @@ function formatLongDate(dateStr) {
     month: 'short',
     year: 'numeric',
   });
+}
+
+function toIsoDate(d) {
+  const yyyy = d.getFullYear();
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
 }
 
 const HEIGHT_TIERS = [
@@ -81,6 +91,8 @@ export function CustomerBookScreen({ onComplete }) {
   const [serviceCart, setServiceCart] = useState([]);
   const [treeCount, setTreeCount] = useState('1');
   const [heightCategory, setHeightCategory] = useState('medium');
+  const [treePhoto, setTreePhoto] = useState(null);
+  const [photoError, setPhotoError] = useState('');
 
   const defaultTaluka = user?.taluka || 'North Goa';
   const defaultAddress = user?.address || '';
@@ -91,27 +103,17 @@ export function CustomerBookScreen({ onComplete }) {
   const [newAddressInput, setNewAddressInput] = useState('');
   const [errors, setErrors] = useState({});
 
-  // Step 3 state
-  const [bookingType, setBookingType] = useState('standard');
+  // Step 3 state (BookingType matches website: fixed at 'standard')
+  const bookingType = 'standard';
   const [availabilityData, setAvailabilityData] = useState(null);
   const [loadingAvail, setLoadingAvail] = useState(false);
   const [scheduledDate, setScheduledDate] = useState('');
-  const [customDateInput, setCustomDateInput] = useState('');
+  const [showDatePicker, setShowDatePicker] = useState(false);
   const [customDateError, setCustomDateError] = useState('');
   const [quoteData, setQuoteData] = useState(null);
   const [paying, setPaying] = useState(false);
   const [paymentError, setPaymentError] = useState('');
   const [thankYouBooking, setThankYouBooking] = useState(null);
-
-  // Emergency Modal state matching EmergencyBookingModal.jsx
-  const [emergencyOpen, setEmergencyOpen] = useState(false);
-  const [emServiceId, setEmServiceId] = useState('');
-  const [emTaluka, setEmTaluka] = useState(defaultTaluka);
-  const [emTreeCount, setEmTreeCount] = useState('1');
-  const [emAddress, setEmAddress] = useState(defaultAddress);
-  const [emHazard, setEmHazard] = useState('');
-  const [emError, setEmError] = useState('');
-  const [emSubmitting, setEmSubmitting] = useState(false);
 
   const loadInitial = useCallback(async () => {
     try {
@@ -119,15 +121,13 @@ export function CustomerBookScreen({ onComplete }) {
         servicesAPI.getActiveServices(),
         availabilityAPI.getConfig().catch(() => null),
       ]);
-      const list = Array.isArray(svcs) ? svcs : [];
-      setServices(list);
+      setServices(Array.isArray(svcs) ? svcs : []);
       setSchedulingConfig(sched);
-      if (!emServiceId && list.length > 0) setEmServiceId(list[0].id);
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
-  }, [emServiceId]);
+  }, []);
 
   useEffect(() => {
     loadInitial();
@@ -191,17 +191,10 @@ export function CustomerBookScreen({ onComplete }) {
           ) * 100
         ) / 100;
 
-  const surchargeAmount =
-    bookingType === 'urgent'
-      ? quoteData?.surcharge_amount > 0
-        ? Number(quoteData.surcharge_amount)
-        : Math.round(displayBase * 0.2 * 100) / 100
-      : 0;
-
   const totalAmount =
     quoteData?.quote_amount > 0
       ? Number(quoteData.quote_amount)
-      : Math.round((displayBase + surchargeAmount) * 100) / 100;
+      : Math.round(displayBase * 100) / 100;
 
   const totalTreeCount = currentItems.reduce(
     (s, i) => s + Math.max(1, Number(i.treeCount || 1)),
@@ -222,7 +215,7 @@ export function CustomerBookScreen({ onComplete }) {
         .then((res) => setQuoteData(res))
         .catch(() => setQuoteData(null));
     }
-  }, [step, bookingType, totalTreeCount, currentItems, activeService]);
+  }, [step, totalTreeCount, currentItems, activeService]);
 
   // Fetch server availability on Steps 2-3
   useEffect(() => {
@@ -243,7 +236,7 @@ export function CustomerBookScreen({ onComplete }) {
         .catch(() => {})
         .finally(() => setLoadingAvail(false));
     }
-  }, [step, taluka, bookingType, activeService?.id, schedulingConfig, scheduledDate]);
+  }, [step, taluka, activeService?.id, schedulingConfig, scheduledDate]);
 
   const handleSelectService = (svcId) => {
     if (selectedServiceId === svcId) {
@@ -258,6 +251,42 @@ export function CustomerBookScreen({ onComplete }) {
         setTreeCount('1');
         setHeightCategory('medium');
       }
+    }
+  };
+
+  const handlePickTreePhoto = async (useCamera) => {
+    setPhotoError('');
+    try {
+      if (useCamera) {
+        const perm = await ImagePicker.requestCameraPermissionsAsync();
+        if (!perm.granted) {
+          setPhotoError('Camera permission is required to capture a tree photo.');
+          return;
+        }
+        const res = await ImagePicker.launchCameraAsync({
+          mediaTypes: ['images'],
+          allowsEditing: true,
+          quality: 0.6,
+          base64: true,
+        });
+        if (!res.canceled && res.assets?.[0]) {
+          const a = res.assets[0];
+          setTreePhoto(a.base64 ? `data:image/jpeg;base64,${a.base64}` : a.uri);
+        }
+      } else {
+        const res = await ImagePicker.launchImageLibraryAsync({
+          mediaTypes: ['images'],
+          allowsEditing: true,
+          quality: 0.6,
+          base64: true,
+        });
+        if (!res.canceled && res.assets?.[0]) {
+          const a = res.assets[0];
+          setTreePhoto(a.base64 ? `data:image/jpeg;base64,${a.base64}` : a.uri);
+        }
+      }
+    } catch {
+      setPhotoError('Could not process selected photo. Please try a different image.');
     }
   };
 
@@ -308,7 +337,7 @@ export function CustomerBookScreen({ onComplete }) {
       });
       await refreshUser();
     } catch {
-      // Non-blocking profile persistence
+      // Non-blocking persistence
     }
   };
 
@@ -385,30 +414,35 @@ export function CustomerBookScreen({ onComplete }) {
     });
   };
 
-  const handleCustomDateChange = (raw) => {
-    setCustomDateInput(raw);
-    const cleaned = raw.trim();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(cleaned)) {
-      setCustomDateError(cleaned.length >= 10 ? 'Use YYYY-MM-DD format' : '');
-      return;
+  const tomorrowDate = useMemo(() => {
+    const d = new Date(Date.now() + 86400000);
+    d.setHours(0, 0, 0, 0);
+    return d;
+  }, []);
+
+  const handleNativeDatePicked = (_event, chosenDate) => {
+    if (Platform.OS !== 'ios') {
+      setShowDatePicker(false);
     }
-    const chosen = new Date(`${cleaned}T00:00:00`);
-    if (Number.isNaN(chosen.getTime())) {
-      setCustomDateError('Invalid date');
-      return;
-    }
+    if (!chosenDate) return;
+
+    const picked = new Date(chosenDate);
+    picked.setHours(0, 0, 0, 0);
+    const iso = toIsoDate(picked);
+    const dayIdx = picked.getDay();
     const cfg = getTalukaDayConfig(taluka, bookingType, schedulingConfig);
-    const dayIdx = chosen.getDay();
+    const dayNames = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+
     if (!cfg.allowedIndices.includes(dayIdx)) {
       setCustomDateError(
-        bookingType === 'urgent'
-          ? 'Urgent bookings cannot be scheduled on Sundays.'
-          : `Not an allocated day for ${taluka} (${cfg.description}).`
+        dayIdx === 0
+          ? `Sundays are non-operating days. Service in ${taluka} is allocated on ${cfg.description}.`
+          : `Selected day (${dayNames[dayIdx]}) is not an allocated day for ${taluka} (${cfg.description}).`
       );
       setScheduledDate('');
     } else {
       setCustomDateError('');
-      setScheduledDate(cleaned);
+      setScheduledDate(iso);
     }
   };
 
@@ -452,10 +486,11 @@ export function CustomerBookScreen({ onComplete }) {
         height_category: isHeightRequired ? heightCategory : null,
         taluka,
         address: effectiveAddress,
+        tree_photo: treePhoto,
         scheduled_at: `${scheduledDate}T09:00:00Z`,
         booking_type: bookingType,
         base_amount: displayBase,
-        surcharge_amount: surchargeAmount,
+        surcharge_amount: 0,
         gst_amount: 0,
         quote_amount: totalAmount,
         actual_amount: totalAmount,
@@ -472,6 +507,7 @@ export function CustomerBookScreen({ onComplete }) {
       await bookingsAPI.createBooking(bookingPayload);
       setServiceCart([]);
       setSelectedServiceId('');
+      setTreePhoto(null);
       setThankYouBooking({
         serviceName: bookingPayload.service_name,
         treeCount: bookingPayload.tree_count,
@@ -488,74 +524,6 @@ export function CustomerBookScreen({ onComplete }) {
     }
   };
 
-  // Emergency Modal Submission (matches EmergencyBookingModal.jsx)
-  const handleEmergencySubmit = async () => {
-    if (!emAddress.trim()) {
-      setEmError('Please provide the property address for emergency dispatch');
-      return;
-    }
-    if (!emHazard.trim()) {
-      setEmError('Please describe the emergency hazard or urgency');
-      return;
-    }
-    const emSvc = services.find((s) => s.id === emServiceId) || services[0];
-    if (!emSvc) return;
-
-    const count = Math.max(1, parseInt(emTreeCount, 10) || 1);
-    const baseAmt = Number(emSvc.base_rate || 100) * count;
-    const surAmt = Math.round(baseAmt * 0.2 * 100) / 100;
-    const totAmt = baseAmt + surAmt;
-
-    setEmError('');
-    setEmSubmitting(true);
-    try {
-      const orderRes = await bookingsAPI.createRazorpayOrder({
-        service_id: emSvc.id,
-        service_name: emSvc.name,
-        tree_count: count,
-        booking_type: 'urgent',
-      });
-      if (orderRes?.mode !== 'razorpay' || !orderRes?.order_id || !orderRes?.key_id) {
-        throw new Error('Live payment gateway is required to dispatch urgent crew.');
-      }
-      const payRes = await openNativeRazorpay({
-        keyId: orderRes.key_id,
-        orderId: orderRes.order_id,
-        amountPaise: orderRes.amount || Math.round(totAmt * 100),
-        description: `${emSvc.name} Emergency (${count})`,
-        customerName: user?.full_name || '',
-        customerPhone: user?.phone || '',
-        customerEmail: user?.email || '',
-      });
-      await bookingsAPI.createBooking({
-        customer_id: user?.id,
-        service_id: emSvc.id,
-        service_name: emSvc.name,
-        tree_count: count,
-        taluka: emTaluka,
-        address: emAddress.trim(),
-        hazard_notes: emHazard.trim(),
-        booking_type: 'urgent',
-        scheduled_at: new Date().toISOString(),
-        base_amount: baseAmt,
-        surcharge_amount: surAmt,
-        quote_amount: totAmt,
-        actual_amount: totAmt,
-        payment_status: 'paid',
-        razorpay_payment_id: payRes.razorpay_payment_id,
-        razorpay_order_id: payRes.razorpay_order_id,
-        razorpay_signature: payRes.razorpay_signature,
-        payment_method: payRes.payment_method,
-      });
-      setEmergencyOpen(false);
-      onComplete?.();
-    } catch (err) {
-      setEmError(err?.message || 'Could not complete emergency dispatch.');
-    } finally {
-      setEmSubmitting(false);
-    }
-  };
-
   if (loading) {
     return <LoadingSpinner label="Loading Goa tree care services..." />;
   }
@@ -566,6 +534,11 @@ export function CustomerBookScreen({ onComplete }) {
 
   const first4Slots = (availabilityData?.available_dates || []).slice(0, 4);
   const slotMatched = first4Slots.some((d) => d.date === scheduledDate);
+
+  const pickerCurrentValue =
+    scheduledDate && !Number.isNaN(new Date(`${scheduledDate}T00:00:00`).getTime())
+      ? new Date(`${scheduledDate}T00:00:00`)
+      : tomorrowDate;
 
   return (
     <ScrollView
@@ -599,7 +572,7 @@ export function CustomerBookScreen({ onComplete }) {
             )}
           </View>
 
-          {/* 1-Column Full-Width Service Cards matching ServiceCard.jsx / .svc-pick-grid mobile */}
+          {/* 1-Column Service Cards matching ServiceCard.jsx / BookingWizard.jsx (pure white card, no inner box or clipping) */}
           <View style={styles.svcListCol}>
             {visibleServices.map((svc) => {
               const isSelected = selectedServiceId === svc.id;
@@ -613,29 +586,33 @@ export function CustomerBookScreen({ onComplete }) {
                   style={[
                     styles.svcPickCard,
                     {
-                      backgroundColor: isSelected ? 'rgba(31, 138, 130, 0.04)' : c.paper,
+                      backgroundColor: c.paper,
                       borderColor: isSelected ? c.teal : c.line,
                       borderWidth: isSelected ? 2 : 1.5,
                     },
                   ]}
                 >
-                  <View style={[styles.svcThumbWrap, { backgroundColor: c.cream }]}>
+                  <View style={styles.svcThumbWrap}>
                     <Image
                       source={getServiceImageSource(svc)}
                       style={styles.svcThumb}
                       resizeMode="cover"
                     />
 
-                    {/* Gold Big Tree / Chainsaw Work badge when requires_height_category is true */}
-                    {!!svc.requires_height_category && (
+                    {/* Gold badge_big_tree when requires_height_category, green Standard Rate otherwise */}
+                    {svc.requires_height_category ? (
                       <View style={styles.bigTreeBadge}>
                         <Text style={styles.bigTreeBadgeText}>
                           {t('badge_big_tree')}
                         </Text>
                       </View>
+                    ) : (
+                      <View style={styles.stdRateBadge}>
+                        <Text style={styles.stdRateBadgeText}>Standard Rate</Text>
+                      </View>
                     )}
 
-                    {/* Circular Teal Selected Check Badge */}
+                    {/* Circular Teal Check Badge on selection */}
                     {isSelected && (
                       <View style={[styles.selectedCheckBadge, { backgroundColor: c.teal }]}>
                         <Check size={14} color="#FFFFFF" strokeWidth={3} />
@@ -650,8 +627,8 @@ export function CustomerBookScreen({ onComplete }) {
                     )}
                   </View>
 
-                  <View style={styles.svcBody}>
-                    <Text style={[styles.svcTitle, { color: c.ink }]} numberOfLines={2}>
+                  <View style={[styles.svcBody, { backgroundColor: c.paper }]}>
+                    <Text style={[styles.svcTitle, { color: c.ink }]}>
                       {svc.name}
                     </Text>
                     <View style={styles.svcRateRow}>
@@ -668,13 +645,14 @@ export function CustomerBookScreen({ onComplete }) {
             })}
           </View>
 
-          {/* Bottom Row: Undo / Hint on Left + Continue on Right */}
+          {/* Bottom Row: Undo / Hint on Left + Continue → on Right */}
           <View style={styles.step1Footer}>
             {selectedServiceId ? (
               <PrimaryButton
                 title={t('undo', 'Undo')}
                 variant="ghost"
                 icon={Undo2}
+                iconPosition="left"
                 onPress={() => setSelectedServiceId('')}
               />
             ) : (
@@ -688,6 +666,7 @@ export function CustomerBookScreen({ onComplete }) {
               variant={selectedServiceId ? 'primary' : 'secondary'}
               disabled={!selectedServiceId}
               icon={ArrowRight}
+              iconPosition="right"
               onPress={() => {
                 if (!selectedServiceId) return;
                 setStep(2);
@@ -705,13 +684,13 @@ export function CustomerBookScreen({ onComplete }) {
               source={getServiceImageSource(activeService)}
               style={styles.step2Icon}
             />
-            <Text style={[styles.cardHeading, { color: c.ink }]}>
+            <Text style={[styles.cardHeading, { color: c.ink, flex: 1 }]}>
               {activeService.name}
             </Text>
           </View>
 
           {/* Number of Trees Stepper */}
-          <Text style={[styles.fieldLabel, { color: c.ink }]}>
+          <Text style={[styles.fieldLabel, { color: c.inkSoft }]}>
             {t('wiz_tree_count')} <Text style={{ color: c.danger }}>*</Text>
           </Text>
           <View style={styles.stepperRow}>
@@ -806,8 +785,52 @@ export function CustomerBookScreen({ onComplete }) {
             </View>
           )}
 
+          {/* Tree Photo (Optional) Camera & Gallery */}
+          <View style={styles.photoUploadSection}>
+            <Text style={[styles.fieldLabel, { color: c.inkSoft }]}>
+              Tree Photo (Optional)
+            </Text>
+            <View style={styles.photoBtnRow}>
+              <PrimaryButton
+                title="Camera"
+                variant="ghost"
+                size="sm"
+                icon={Camera}
+                onPress={() => handlePickTreePhoto(true)}
+                style={{ flex: 1 }}
+              />
+              <PrimaryButton
+                title="Gallery"
+                variant="ghost"
+                size="sm"
+                icon={ImageIcon}
+                onPress={() => handlePickTreePhoto(false)}
+                style={{ flex: 1 }}
+              />
+            </View>
+            {!!photoError && (
+              <Text style={[styles.errTxt, { color: c.danger }]}>{photoError}</Text>
+            )}
+            {!!treePhoto && (
+              <View
+                style={[
+                  styles.photoPreviewRow,
+                  { backgroundColor: c.cream, borderColor: c.line },
+                ]}
+              >
+                <Image source={{ uri: treePhoto }} style={styles.treePreviewImg} />
+                <Text style={[styles.photoAttachedTxt, { color: c.tealDark }]}>
+                  Tree reference photo attached
+                </Text>
+                <Pressable onPress={() => setTreePhoto(null)} style={{ padding: 6 }}>
+                  <Trash2 size={16} color={c.danger} />
+                </Pressable>
+              </View>
+            )}
+          </View>
+
           {/* Your Address with Saved Addresses dropdown + Inline Add New Address */}
-          <Text style={[styles.fieldLabel, { color: c.ink, marginTop: 6 }]}>
+          <Text style={[styles.fieldLabel, { color: c.inkSoft, marginTop: 6 }]}>
             {t('wiz_address')} <Text style={{ color: c.danger }}>*</Text>
           </Text>
           <View style={{ position: 'relative' }}>
@@ -873,7 +896,6 @@ export function CustomerBookScreen({ onComplete }) {
                           styles.dropdownAddrText,
                           { color: sel ? c.tealDark : c.ink },
                         ]}
-                        numberOfLines={2}
                       >
                         <Text style={{ fontFamily: FONTS.bodyBold }}>Address {idx + 1}: </Text>
                         {savedAddr}
@@ -949,12 +971,13 @@ export function CustomerBookScreen({ onComplete }) {
             </View>
           )}
 
-          {/* Navigation Row */}
+          {/* Navigation Row: ← Back | Continue → */}
           <View style={styles.stepFooter}>
             <PrimaryButton
               title={t('btn_back')}
               variant="ghost"
               icon={ArrowLeft}
+              iconPosition="left"
               onPress={() => setStep(1)}
             />
             <PrimaryButton
@@ -962,6 +985,7 @@ export function CustomerBookScreen({ onComplete }) {
               variant={isStep2Valid ? 'primary' : 'secondary'}
               disabled={!isStep2Valid}
               icon={ArrowRight}
+              iconPosition="right"
               onPress={handleContinueStep2}
             />
           </View>
@@ -975,55 +999,6 @@ export function CustomerBookScreen({ onComplete }) {
             <Text style={[styles.cardHeading, { color: c.ink }]}>
               {t('wiz_step_3_title')}
             </Text>
-            {bookingType === 'urgent' && (
-              <View style={styles.urgentActivePill}>
-                <Text style={styles.urgentActiveText}>
-                  ⚡ Urgent Dispatch Active (+20% Surcharge)
-                </Text>
-              </View>
-            )}
-          </View>
-
-          {/* Toggle Urgent +20% or Same-Day Emergency */}
-          <View style={styles.dispatchToggleRow}>
-            <Pressable
-              onPress={() =>
-                setBookingType((prev) => (prev === 'urgent' ? 'standard' : 'urgent'))
-              }
-              style={[
-                styles.urgentSwitchChip,
-                {
-                  borderColor: bookingType === 'urgent' ? c.danger : c.line,
-                  backgroundColor:
-                    bookingType === 'urgent' ? 'rgba(179,64,44,0.1)' : c.cream,
-                },
-              ]}
-            >
-              <Zap size={14} color={bookingType === 'urgent' ? c.danger : c.amber} />
-              <Text
-                style={[
-                  styles.urgentSwitchTxt,
-                  { color: bookingType === 'urgent' ? c.danger : c.ink },
-                ]}
-              >
-                {bookingType === 'urgent'
-                  ? 'Urgent +20% Active (Tap to switch Normal)'
-                  : 'Need Urgent Priority? (+20%)'}
-              </Text>
-            </Pressable>
-
-            <Pressable
-              onPress={() => {
-                setEmTaluka(taluka);
-                setEmAddress(effectiveAddress || defaultAddress);
-                setEmergencyOpen(true);
-              }}
-              style={styles.emergencyLink}
-            >
-              <Text style={[styles.emergencyLinkTxt, { color: c.danger }]}>
-                🚨 Same-Day Emergency Dispatch
-              </Text>
-            </Pressable>
           </View>
 
           {loadingAvail ? (
@@ -1032,7 +1007,7 @@ export function CustomerBookScreen({ onComplete }) {
             </Text>
           ) : (
             <>
-              <Text style={[styles.fieldLabel, { color: c.ink }]}>
+              <Text style={[styles.fieldLabel, { color: c.inkSoft }]}>
                 {t('wiz_select_slot', 'Select Available Slot')} <Text style={{ color: c.danger }}>*</Text>
               </Text>
 
@@ -1076,7 +1051,7 @@ export function CustomerBookScreen({ onComplete }) {
                 </Text>
               )}
 
-              {/* Customize Date Box (hidden if one of top 4 server slots is picked) */}
+              {/* Customize Date Box (native DateTimePicker matching BookingWizard.jsx rules) */}
               {!slotMatched && (
                 <View
                   style={[
@@ -1088,24 +1063,40 @@ export function CustomerBookScreen({ onComplete }) {
                     🗓️ {t('wiz_customize_date', 'Customize Date')}
                   </Text>
                   <Text style={[styles.customDateDesc, { color: c.inkSoft }]}>
-                    {bookingType === 'urgent'
-                      ? '⚡ Urgent: Any future day except Sunday'
-                      : `Normal Days: ${getTalukaDayConfig(taluka, 'standard', schedulingConfig).description}`}
+                    Normal Days: {getTalukaDayConfig(taluka, bookingType, schedulingConfig).description}
                   </Text>
-                  <TextInput
-                    value={customDateInput}
-                    onChangeText={handleCustomDateChange}
-                    placeholder="YYYY-MM-DD (e.g. 2026-12-08)"
-                    placeholderTextColor={c.inkMuted}
+
+                  <Pressable
+                    onPress={() => setShowDatePicker(true)}
                     style={[
-                      styles.customDateInput,
+                      styles.nativeDateBtn,
                       {
                         backgroundColor: c.paper,
                         borderColor: customDateError ? c.danger : c.line,
-                        color: c.ink,
                       },
                     ]}
-                  />
+                  >
+                    <Calendar size={16} color={c.teal} />
+                    <Text
+                      style={[
+                        styles.nativeDateBtnTxt,
+                        { color: scheduledDate ? c.ink : c.inkMuted },
+                      ]}
+                    >
+                      {scheduledDate ? formatLongDate(scheduledDate) : 'Tap to pick date'}
+                    </Text>
+                  </Pressable>
+
+                  {showDatePicker && (
+                    <DateTimePicker
+                      value={pickerCurrentValue}
+                      mode="date"
+                      display={Platform.OS === 'ios' ? 'inline' : 'default'}
+                      minimumDate={tomorrowDate}
+                      onChange={handleNativeDatePicked}
+                    />
+                  )}
+
                   {!!customDateError && (
                     <Text style={[styles.errTxt, { color: c.danger }]}>
                       {customDateError}
@@ -1211,12 +1202,6 @@ export function CustomerBookScreen({ onComplete }) {
                   ₹{displayBase.toFixed(2)}
                 </Text>
               </View>
-              {surchargeAmount > 0 && (
-                <View style={styles.priceRow}>
-                  <Text style={styles.surLbl}>Urgent / Same-Day Surcharge (+20%):</Text>
-                  <Text style={styles.surLbl}>+₹{surchargeAmount.toFixed(2)}</Text>
-                </View>
-              )}
               <View style={[styles.totalRow, { borderTopColor: c.line }]}>
                 <Text style={[styles.totalLbl, { color: c.ink }]}>Order Total:</Text>
                 <Text style={styles.totalVal}>₹{totalAmount.toFixed(2)}</Text>
@@ -1235,6 +1220,7 @@ export function CustomerBookScreen({ onComplete }) {
               title={t('btn_back')}
               variant="ghost"
               icon={ArrowLeft}
+              iconPosition="left"
               onPress={() => setStep(2)}
             />
             <PrimaryButton
@@ -1243,107 +1229,12 @@ export function CustomerBookScreen({ onComplete }) {
               disabled={!scheduledDate}
               loading={paying}
               icon={ArrowRight}
+              iconPosition="right"
               onPress={handleConfirmAndPay}
             />
           </View>
         </View>
       )}
-
-      {/* ===================== EMERGENCY MODAL ===================== */}
-      <Modal
-        visible={emergencyOpen}
-        transparent
-        animationType="slide"
-        onRequestClose={() => setEmergencyOpen(false)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalSheet, { backgroundColor: c.paper }]}>
-            <Text style={[styles.modalTitle, { color: c.ink }]}>
-              ⚡ Emergency Climber Dispatch (Same-Day)
-            </Text>
-            <ScrollView style={{ maxHeight: 460 }}>
-              <View style={styles.emBanner}>
-                <Text style={[styles.emBannerTxt, { color: c.ink }]}>
-                  <Text style={{ fontFamily: FONTS.bodyBold }}>🚨 Urgent Response Protocol: </Text>
-                  Same-day emergency response with 20% urgent fee. An admin will call immediately to confirm dispatch.
-                </Text>
-              </View>
-
-              {!!emError && (
-                <Text style={[styles.errTxt, { color: c.danger, marginBottom: 8 }]}>
-                  {emError}
-                </Text>
-              )}
-
-              <Text style={[styles.fieldLabel, { color: c.ink }]}>Emergency Service Type</Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
-                {services.map((s) => {
-                  const sel = emServiceId === s.id;
-                  return (
-                    <Pressable
-                      key={s.id}
-                      onPress={() => setEmServiceId(s.id)}
-                      style={[
-                        styles.emSvcChip,
-                        {
-                          borderColor: sel ? c.danger : c.line,
-                          backgroundColor: sel ? 'rgba(179,64,44,0.1)' : c.cream,
-                        },
-                      ]}
-                    >
-                      <Text style={{ fontSize: 12, fontFamily: FONTS.bodySemi, color: c.ink }}>
-                        {s.name} (₹{s.base_rate})
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-
-              <TalukaChipPicker label="Taluka *" value={emTaluka} onChange={setEmTaluka} />
-              <InputField
-                label="Affected Trees / Units"
-                value={emTreeCount}
-                onChangeText={(txt) => setEmTreeCount(txt.replace(/\D/g, ''))}
-                keyboardType="numeric"
-                required
-              />
-              <InputField
-                label="Property Address for Dispatch"
-                value={emAddress}
-                onChangeText={setEmAddress}
-                placeholder="Complete street address or landmark"
-                required
-              />
-              <InputField
-                label="Emergency Notes / Hazard Description"
-                value={emHazard}
-                onChangeText={setEmHazard}
-                placeholder="e.g., Heavy coconut branch cracked and hanging dangerously above power lines."
-                multiline
-                required
-              />
-            </ScrollView>
-
-            <View style={{ flexDirection: 'row', gap: 10, marginTop: 12 }}>
-              <PrimaryButton
-                title={t('btn_cancel')}
-                variant="ghost"
-                disabled={emSubmitting}
-                onPress={() => setEmergencyOpen(false)}
-                style={{ flex: 1 }}
-              />
-              <PrimaryButton
-                title={emSubmitting ? 'Dispatching...' : 'Confirm Emergency'}
-                variant="danger"
-                icon={AlertTriangle}
-                loading={emSubmitting}
-                onPress={handleEmergencySubmit}
-                style={{ flex: 1.4 }}
-              />
-            </View>
-          </View>
-        </View>
-      </Modal>
 
       {/* ===================== THANK YOU MODAL ===================== */}
       <Modal
@@ -1451,6 +1342,7 @@ const styles = StyleSheet.create({
   },
   cardHeading: {
     fontSize: 18,
+    lineHeight: 24,
     fontFamily: FONTS.display,
   },
   cartHeaderBtn: { position: 'relative', padding: 6 },
@@ -1458,43 +1350,54 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 0,
     right: 0,
-    width: 17,
-    height: 17,
+    minWidth: 17,
+    minHeight: 17,
     borderRadius: 9,
     alignItems: 'center',
     justifyContent: 'center',
+    paddingHorizontal: 3,
   },
-  cartCountText: { color: '#FFFFFF', fontSize: 10, fontFamily: FONTS.monoBold },
+  cartCountText: { color: '#FFFFFF', fontSize: 10, lineHeight: 13, fontFamily: FONTS.monoBold },
   svcListCol: { gap: 14 },
   svcPickCard: {
     width: '100%',
     borderRadius: 16,
     overflow: 'hidden',
-    shadowColor: COLORS.navy,
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.06,
-    shadowRadius: 6,
-    elevation: 2,
   },
   svcThumbWrap: {
     position: 'relative',
     width: '100%',
     height: 140,
-    overflow: 'hidden',
   },
-  svcThumb: { width: '100%', height: '100%' },
+  svcThumb: { width: '100%', height: 140 },
   bigTreeBadge: {
     position: 'absolute',
     top: 8,
     left: 8,
     backgroundColor: 'rgba(216, 163, 61, 0.94)',
     paddingHorizontal: 8,
-    paddingVertical: 3,
+    paddingVertical: 4,
     borderRadius: 6,
   },
   bigTreeBadgeText: {
     color: '#1A1A1A',
     fontSize: 10.5,
+    lineHeight: 14,
+    fontFamily: FONTS.bodyBold,
+  },
+  stdRateBadge: {
+    position: 'absolute',
+    top: 8,
+    left: 8,
+    backgroundColor: 'rgba(63, 122, 78, 0.92)',
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 6,
+  },
+  stdRateBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 10.5,
+    lineHeight: 14,
     fontFamily: FONTS.bodyBold,
   },
   selectedCheckBadge: {
@@ -1521,20 +1424,22 @@ const styles = StyleSheet.create({
   inCartBadgeText: {
     color: '#0F1111',
     fontSize: 11,
+    lineHeight: 15,
     fontFamily: FONTS.bodyBold,
   },
   svcBody: {
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
   },
   svcTitle: {
-    fontSize: 15,
+    fontSize: 16,
+    lineHeight: 22,
     fontFamily: FONTS.display,
-    marginBottom: 4,
+    marginBottom: 6,
   },
-  svcRateRow: { flexDirection: 'row', alignItems: 'baseline', gap: 3 },
-  svcRateNum: { fontSize: 15.5, fontFamily: FONTS.monoBold },
-  svcRateUnit: { fontSize: 12, fontFamily: FONTS.bodyMedium },
+  svcRateRow: { flexDirection: 'row', alignItems: 'baseline', gap: 4 },
+  svcRateNum: { fontSize: 16, lineHeight: 22, fontFamily: FONTS.monoBold },
+  svcRateUnit: { fontSize: 12.5, lineHeight: 18, fontFamily: FONTS.bodyMedium },
   step1Footer: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -1544,16 +1449,24 @@ const styles = StyleSheet.create({
   },
   selectHint: {
     fontSize: 12.5,
+    lineHeight: 18,
     fontFamily: FONTS.bodySemi,
     flex: 1,
   },
   step2Head: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 16 },
   step2Icon: { width: 28, height: 28, borderRadius: 6 },
-  fieldLabel: { fontSize: 13, fontFamily: FONTS.bodySemi, marginBottom: 6 },
+  fieldLabel: {
+    fontSize: 12,
+    lineHeight: 17,
+    fontFamily: FONTS.bodyBold,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+    marginBottom: 6,
+  },
   stepperRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   stepperBtn: {
-    width: 42,
-    height: 42,
+    width: 44,
+    minHeight: 44,
     borderRadius: 8,
     borderWidth: 1,
     alignItems: 'center',
@@ -1561,14 +1474,15 @@ const styles = StyleSheet.create({
   },
   stepperInput: {
     flex: 1,
-    height: 42,
+    minHeight: 44,
+    paddingVertical: 8,
     borderRadius: 8,
     borderWidth: 1,
     textAlign: 'center',
     fontSize: 15,
     fontFamily: FONTS.monoBold,
   },
-  errTxt: { fontSize: 12, fontFamily: FONTS.bodyMedium, marginTop: 4 },
+  errTxt: { fontSize: 12, lineHeight: 17, fontFamily: FONTS.bodyMedium, marginTop: 4 },
   heightBox: {
     backgroundColor: 'rgba(216, 163, 61, 0.08)',
     borderWidth: 1,
@@ -1578,7 +1492,7 @@ const styles = StyleSheet.create({
     marginVertical: 12,
   },
   heightHeader: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
-  heightTitle: { fontSize: 13, fontFamily: FONTS.bodyBold },
+  heightTitle: { fontSize: 13, lineHeight: 18, fontFamily: FONTS.bodyBold },
   heightOption: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1588,14 +1502,29 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: 1,
   },
-  heightOptTxt: { fontSize: 13.5, fontFamily: FONTS.bodySemi },
+  heightOptTxt: { fontSize: 13.5, lineHeight: 19, fontFamily: FONTS.bodySemi },
+  photoUploadSection: { marginVertical: 10 },
+  photoBtnRow: { flexDirection: 'row', gap: 10 },
+  photoPreviewRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    marginTop: 10,
+    padding: 10,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  treePreviewImg: { width: 46, height: 46, borderRadius: 6 },
+  photoAttachedTxt: { flex: 1, fontSize: 12.5, lineHeight: 18, fontFamily: FONTS.bodySemi },
   addrInputWrap: { position: 'relative', justifyContent: 'center' },
   addrInput: {
-    height: 42,
+    minHeight: 44,
     borderWidth: 1,
     borderRadius: 8,
     paddingHorizontal: 14,
-    fontSize: 14,
+    paddingVertical: 10,
+    fontSize: 14.5,
+    lineHeight: 20,
     fontFamily: FONTS.body,
   },
   addrChevronBtn: {
@@ -1612,6 +1541,7 @@ const styles = StyleSheet.create({
   dropdownHead: { paddingHorizontal: 12, paddingVertical: 8, borderBottomWidth: 1 },
   dropdownHeadText: {
     fontSize: 11,
+    lineHeight: 15,
     fontFamily: FONTS.bodyBold,
     textTransform: 'uppercase',
   },
@@ -1623,7 +1553,7 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderBottomWidth: 1,
   },
-  dropdownAddrText: { flex: 1, fontSize: 13, fontFamily: FONTS.body },
+  dropdownAddrText: { flex: 1, fontSize: 13, lineHeight: 18, fontFamily: FONTS.body },
   addAddrTrigger: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -1631,20 +1561,22 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     marginTop: 4,
   },
-  addAddrText: { fontSize: 13, fontFamily: FONTS.bodyBold },
+  addAddrText: { fontSize: 13, lineHeight: 18, fontFamily: FONTS.bodyBold },
   newAddrBox: {
     marginTop: 10,
     padding: 14,
     borderRadius: 8,
     borderWidth: 1.5,
   },
-  newAddrTitle: { fontSize: 12, fontFamily: FONTS.bodyBold },
+  newAddrTitle: { fontSize: 12, lineHeight: 17, fontFamily: FONTS.bodyBold },
   newAddrInput: {
-    height: 38,
+    minHeight: 42,
     borderWidth: 1,
     borderRadius: 6,
     paddingHorizontal: 12,
-    fontSize: 13,
+    paddingVertical: 8,
+    fontSize: 13.5,
+    lineHeight: 19,
     fontFamily: FONTS.body,
     marginBottom: 10,
   },
@@ -1660,58 +1592,41 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     flexWrap: 'wrap',
     gap: 8,
-    marginBottom: 10,
+    marginBottom: 12,
   },
-  urgentActivePill: {
-    backgroundColor: 'rgba(179, 64, 44, 0.12)',
-    borderColor: 'rgba(179, 64, 44, 0.3)',
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  urgentActiveText: { color: COLORS.danger, fontSize: 11.5, fontFamily: FONTS.bodyBold },
-  dispatchToggleRow: { gap: 8, marginBottom: 14 },
-  urgentSwitchChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    borderWidth: 1,
-    borderRadius: 8,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-  },
-  urgentSwitchTxt: { fontSize: 12.5, fontFamily: FONTS.bodySemi },
-  emergencyLink: { paddingVertical: 2 },
-  emergencyLinkTxt: { fontSize: 12.5, fontFamily: FONTS.bodyBold },
   availLoading: { paddingVertical: 18, textAlign: 'center', fontSize: 13.5, fontFamily: FONTS.body },
   slotsGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 4 },
   slotCard: {
     width: '48%',
+    minHeight: 44,
     paddingVertical: 12,
     paddingHorizontal: 10,
     borderRadius: 8,
     borderWidth: 1.5,
     alignItems: 'center',
+    justifyContent: 'center',
   },
-  slotCardText: { fontSize: 13, fontFamily: FONTS.bodyBold, textAlign: 'center' },
+  slotCardText: { fontSize: 13, lineHeight: 18, fontFamily: FONTS.bodyBold, textAlign: 'center' },
   customDateBox: {
     marginTop: 14,
     padding: 14,
     borderRadius: 10,
     borderWidth: 1,
   },
-  customDateTitle: { fontSize: 13, fontFamily: FONTS.bodyBold, marginBottom: 4 },
-  customDateDesc: { fontSize: 11.5, fontFamily: FONTS.body, marginBottom: 8 },
-  customDateInput: {
-    height: 42,
+  customDateTitle: { fontSize: 13, lineHeight: 18, fontFamily: FONTS.bodyBold, marginBottom: 4 },
+  customDateDesc: { fontSize: 11.5, lineHeight: 16, fontFamily: FONTS.body, marginBottom: 10 },
+  nativeDateBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    minHeight: 44,
     borderWidth: 1.5,
     borderRadius: 8,
     paddingHorizontal: 12,
-    fontSize: 13.5,
-    fontFamily: FONTS.monoSemi,
+    paddingVertical: 10,
   },
-  customValidTxt: { fontSize: 12.5, fontFamily: FONTS.bodyBold, marginTop: 6 },
+  nativeDateBtnTxt: { fontSize: 14, lineHeight: 20, fontFamily: FONTS.bodySemi },
+  customValidTxt: { fontSize: 12.5, lineHeight: 18, fontFamily: FONTS.bodyBold, marginTop: 8 },
   cartBox: {
     marginTop: 18,
     borderWidth: 1,
@@ -1727,9 +1642,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1.5,
     marginBottom: 12,
   },
-  cartTitle: { fontSize: 15.5, fontFamily: FONTS.display },
-  cartSubCount: { fontSize: 12.5, fontFamily: FONTS.body },
-  cartPriceLbl: { fontSize: 12.5, fontFamily: FONTS.bodySemi },
+  cartTitle: { fontSize: 15.5, lineHeight: 21, fontFamily: FONTS.display },
+  cartSubCount: { fontSize: 12.5, lineHeight: 18, fontFamily: FONTS.body },
+  cartPriceLbl: { fontSize: 12.5, lineHeight: 18, fontFamily: FONTS.bodySemi },
   cartItemRow: {
     flexDirection: 'row',
     gap: 12,
@@ -1738,8 +1653,8 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
   },
   cartThumb: { width: 64, height: 64, borderRadius: 8, borderWidth: 1 },
-  cartItemTitle: { fontSize: 14, fontFamily: FONTS.bodyBold, color: '#007185' },
-  cartItemMeta: { fontSize: 12, fontFamily: FONTS.body, marginTop: 2 },
+  cartItemTitle: { fontSize: 14, lineHeight: 20, fontFamily: FONTS.bodyBold, color: '#007185' },
+  cartItemMeta: { fontSize: 12, lineHeight: 17, fontFamily: FONTS.body, marginTop: 2 },
   cartControls: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 8 },
   qtyPill: {
     flexDirection: 'row',
@@ -1749,28 +1664,28 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 8,
   },
-  qtyBtn: { paddingHorizontal: 10, paddingVertical: 4 },
-  qtyBtnTxt: { fontSize: 15, fontFamily: FONTS.bodyBold, color: '#0F1111' },
-  qtyVal: { fontSize: 12.5, fontFamily: FONTS.monoBold, color: '#0F1111', paddingHorizontal: 4 },
-  trashBtn: { padding: 5 },
-  cartLinePrice: { fontSize: 15, fontFamily: FONTS.monoBold, color: COLORS.amazonPrice },
+  qtyBtn: { paddingHorizontal: 10, paddingVertical: 6 },
+  qtyBtnTxt: { fontSize: 15, lineHeight: 19, fontFamily: FONTS.bodyBold, color: '#0F1111' },
+  qtyVal: { fontSize: 12.5, lineHeight: 18, fontFamily: FONTS.monoBold, color: '#0F1111', paddingHorizontal: 4 },
+  trashBtn: { padding: 6 },
+  cartLinePrice: { fontSize: 15, lineHeight: 20, fontFamily: FONTS.monoBold, color: COLORS.amazonPrice },
   addMoreBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
+    minHeight: 40,
     paddingVertical: 10,
     borderRadius: 8,
     borderWidth: 1.5,
     borderStyle: 'dashed',
     backgroundColor: 'rgba(31, 138, 130, 0.05)',
   },
-  addMoreText: { fontSize: 13.5, fontFamily: FONTS.bodyBold },
+  addMoreText: { fontSize: 13.5, lineHeight: 19, fontFamily: FONTS.bodyBold },
   priceFooter: { marginTop: 14, paddingTop: 12, borderTopWidth: 1, gap: 6 },
   priceRow: { flexDirection: 'row', justifyContent: 'space-between' },
-  priceLbl: { fontSize: 13, fontFamily: FONTS.body },
-  priceVal: { fontSize: 13, fontFamily: FONTS.monoSemi },
-  surLbl: { fontSize: 13, fontFamily: FONTS.bodySemi, color: '#B45309' },
+  priceLbl: { fontSize: 13, lineHeight: 18, fontFamily: FONTS.body },
+  priceVal: { fontSize: 13, lineHeight: 18, fontFamily: FONTS.monoSemi },
   totalRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
@@ -1779,8 +1694,8 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
     borderStyle: 'dashed',
   },
-  totalLbl: { fontSize: 16, fontFamily: FONTS.display },
-  totalVal: { fontSize: 18, fontFamily: FONTS.monoBold, color: COLORS.amazonPrice },
+  totalLbl: { fontSize: 16, lineHeight: 22, fontFamily: FONTS.display },
+  totalVal: { fontSize: 18, lineHeight: 24, fontFamily: FONTS.monoBold, color: COLORS.amazonPrice },
   payErrBox: {
     marginTop: 12,
     padding: 12,
@@ -1789,20 +1704,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#FECACA',
   },
-  payErrTxt: { color: '#991B1B', fontSize: 13, fontFamily: FONTS.bodySemi },
-  modalBackdrop: { flex: 1, backgroundColor: 'rgba(8,26,40,0.6)', justifyContent: 'flex-end' },
-  modalSheet: { borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, paddingBottom: 28 },
-  modalTitle: { fontSize: 17, fontFamily: FONTS.display, marginBottom: 12 },
-  emBanner: {
-    backgroundColor: 'rgba(179, 64, 44, 0.08)',
-    borderWidth: 1,
-    borderColor: 'rgba(179, 64, 44, 0.25)',
-    borderRadius: 8,
-    padding: 12,
-    marginBottom: 14,
-  },
-  emBannerTxt: { fontSize: 12.5, fontFamily: FONTS.body },
-  emSvcChip: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8, borderWidth: 1 },
+  payErrTxt: { color: '#991B1B', fontSize: 13, lineHeight: 18, fontFamily: FONTS.bodySemi },
   thankBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(8,26,40,0.6)',
@@ -1821,8 +1723,8 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     marginBottom: 14,
   },
-  thankTitle: { fontSize: 20, fontFamily: FONTS.display, textAlign: 'center', marginBottom: 6 },
-  thankSub: { fontSize: 13.5, fontFamily: FONTS.body, textAlign: 'center', marginBottom: 16 },
+  thankTitle: { fontSize: 20, lineHeight: 26, fontFamily: FONTS.display, textAlign: 'center', marginBottom: 6 },
+  thankSub: { fontSize: 13.5, lineHeight: 19, fontFamily: FONTS.body, textAlign: 'center', marginBottom: 16 },
   thankReceipt: {
     width: '100%',
     borderRadius: 12,
@@ -1839,9 +1741,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderStyle: 'dashed',
   },
-  thankSvcName: { fontSize: 14, fontFamily: FONTS.bodyBold, flex: 1 },
+  thankSvcName: { fontSize: 14, lineHeight: 19, fontFamily: FONTS.bodyBold, flex: 1 },
   paidBadge: { backgroundColor: 'rgba(47, 122, 77, 0.12)', paddingHorizontal: 9, paddingVertical: 3, borderRadius: 12 },
-  paidBadgeTxt: { color: COLORS.success, fontSize: 11.5, fontFamily: FONTS.bodyBold },
+  paidBadgeTxt: { color: COLORS.success, fontSize: 11.5, lineHeight: 16, fontFamily: FONTS.bodyBold },
   thankRecRow: { flexDirection: 'row', justifyContent: 'space-between' },
   thankRecTotal: {
     flexDirection: 'row',

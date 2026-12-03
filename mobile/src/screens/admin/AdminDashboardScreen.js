@@ -7,11 +7,10 @@ import {
   Text,
   View,
 } from 'react-native';
-import { CheckCircle } from 'lucide-react-native';
+import { CheckCircle, ClipboardList, Users, AlertTriangle } from 'lucide-react-native';
 import { FONTS, useThemeColors } from '../../theme/colors';
 import { adminAPI, servicesAPI } from '../../services/api';
-import { normalizeTaluka } from '../../utils/serviceImages';
-import { Badge, Card, LoadingSpinner } from '../../components/ui';
+import { Badge, Card, LoadingSpinner, PrimaryButton } from '../../components/ui';
 
 export function AdminDashboardScreen({ onNavigate }) {
   const c = useThemeColors();
@@ -46,40 +45,28 @@ export function AdminDashboardScreen({ onNavigate }) {
 
   if (loading) return <LoadingSpinner label="Loading operations overview..." />;
 
-  const completed = bookings.filter((b) => b.status === 'completed');
-  const utilizedRevenue = completed.reduce(
+  const pendingRequests = bookings
+    .filter((b) => b.status === 'requested')
+    .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0));
+
+  const totalRevenue = bookings.reduce(
     (sum, b) => sum + Number(b.actual_amount || b.quote_amount || 0),
     0
   );
-  const activeCount = bookings.filter((b) =>
-    ['requested', 'assigned', 'in_progress'].includes(b.status)
-  ).length;
-  const pendingBookings = bookings
-    .filter((b) => b.status === 'requested')
-    .sort((a, b) => {
-      if (a.booking_type === 'urgent' && b.booking_type !== 'urgent') return -1;
-      if (b.booking_type === 'urgent' && a.booking_type !== 'urgent') return 1;
-      return new Date(b.created_at || 0) - new Date(a.created_at || 0);
-    });
-  const approvedPros = professionals.filter((p) => p.status === 'approved');
-  const pendingVerify = professionals.filter((p) => p.status === 'pending_verification');
+
+  const pendingVerifications = professionals.filter(
+    (p) => p.status === 'pending_verification'
+  );
   const openIncidents = incidents.filter((i) => i.status === 'open');
 
-  const talukaCounts = { 'North Goa': 0, 'South Goa': 0, Kushavati: 0 };
-  bookings.forEach((b) => {
-    const key = normalizeTaluka(b.taluka);
-    talukaCounts[key] = (talukaCounts[key] || 0) + 1;
-  });
-  const maxTaluka = Math.max(1, ...Object.values(talukaCounts));
+  // Demand breakdown by service matching AdminDashboard.jsx
+  const demandByService = services.map((svc) => ({
+    service: svc,
+    count: bookings.filter((b) => b.service_id === svc.id).length,
+  }));
+  const maxDemand = Math.max(1, ...demandByService.map((d) => d.count));
 
-  const svcMap = {};
-  bookings.forEach((b) => {
-    const svc = services.find((s) => s.id === b.service_id);
-    const label = svc?.name || b.service_name || 'Service';
-    svcMap[label] = (svcMap[label] || 0) + 1;
-  });
-  const topServices = Object.entries(svcMap).sort((a, b) => b[1] - a[1]).slice(0, 5);
-  const maxSvc = Math.max(1, ...topServices.map((x) => x[1]));
+  const topPros = professionals.filter((p) => p.status === 'approved').slice(0, 4);
 
   return (
     <ScrollView
@@ -95,52 +82,44 @@ export function AdminDashboardScreen({ onNavigate }) {
         />
       }
     >
-      {/* Clean White KPI Stat Cards matching AdminDashboard.jsx (NO colored top accent bars) */}
+      {/* 4 Clean White KPI Stat Cards matching AdminDashboard.jsx */}
       <View style={styles.statGrid}>
+        <Pressable
+          style={[styles.statCard, { backgroundColor: c.paper, borderColor: c.line }]}
+          onPress={() => onNavigate?.('adm-bookings')}
+        >
+          <Text style={[styles.statLabel, { color: c.inkSoft }]}>Pending Booking Requests</Text>
+          <Text style={[styles.statValue, { color: c.ink }]}>{pendingRequests.length}</Text>
+          <Text style={[styles.statFoot, { color: c.inkSoft }]}>requires professional assignment</Text>
+        </Pressable>
+
         <Pressable
           style={[styles.statCard, { backgroundColor: c.paper, borderColor: c.line }]}
           onPress={() => onNavigate?.('adm-reports')}
         >
           <Text style={[styles.statLabel, { color: c.inkSoft }]}>Total Revenue</Text>
           <Text style={[styles.statValue, { color: c.ink }]}>
-            ₹{Math.round(utilizedRevenue).toLocaleString('en-IN')}
+            ₹{Math.round(totalRevenue).toLocaleString('en-IN')}
           </Text>
-          <Text style={[styles.statFoot, { color: c.inkSoft }]}>
-            {completed.length} completed jobs
-          </Text>
-        </Pressable>
-
-        <Pressable
-          style={[styles.statCard, { backgroundColor: c.paper, borderColor: c.line }]}
-          onPress={() => onNavigate?.('adm-bookings')}
-        >
-          <Text style={[styles.statLabel, { color: c.inkSoft }]}>Active Bookings</Text>
-          <Text style={[styles.statValue, { color: c.ink }]}>{activeCount}</Text>
-          <Text style={[styles.statFoot, { color: c.inkSoft }]}>
-            {pendingBookings.length} awaiting assignment
-          </Text>
+          <Text style={[styles.statFoot, { color: c.inkSoft }]}>from booked tree services</Text>
         </Pressable>
 
         <Pressable
           style={[styles.statCard, { backgroundColor: c.paper, borderColor: c.line }]}
           onPress={() => onNavigate?.('adm-workforce')}
         >
-          <Text style={[styles.statLabel, { color: c.inkSoft }]}>Verified Climbers</Text>
-          <Text style={[styles.statValue, { color: c.ink }]}>{approvedPros.length}</Text>
-          <Text style={[styles.statFoot, { color: c.inkSoft }]}>
-            {pendingVerify.length} pending verification
-          </Text>
+          <Text style={[styles.statLabel, { color: c.inkSoft }]}>Pending Verifications</Text>
+          <Text style={[styles.statValue, { color: c.ink }]}>{pendingVerifications.length}</Text>
+          <Text style={[styles.statFoot, { color: c.inkSoft }]}>professionals awaiting review</Text>
         </Pressable>
 
         <Pressable
           style={[styles.statCard, { backgroundColor: c.paper, borderColor: c.line }]}
           onPress={() => onNavigate?.('adm-safety')}
         >
-          <Text style={[styles.statLabel, { color: c.inkSoft }]}>Safety Compliance</Text>
-          <Text style={[styles.statValue, { color: c.ink }]}>100%</Text>
-          <Text style={[styles.statFoot, { color: c.inkSoft }]}>
-            {openIncidents.length} open action items
-          </Text>
+          <Text style={[styles.statLabel, { color: c.inkSoft }]}>Safety & Field Reports</Text>
+          <Text style={[styles.statValue, { color: c.ink }]}>{openIncidents.length}</Text>
+          <Text style={[styles.statFoot, { color: c.inkSoft }]}>active near-miss / audits</Text>
         </Pressable>
       </View>
 
@@ -149,19 +128,21 @@ export function AdminDashboardScreen({ onNavigate }) {
         <View style={styles.cardHeader}>
           <Text style={[styles.cardTitle, { color: c.ink }]}>Bookings Awaiting Assignment</Text>
           <Pressable onPress={() => onNavigate?.('adm-bookings')}>
-            <Text style={[styles.linkText, { color: c.teal }]}>Open Queue →</Text>
+            <Text style={[styles.linkText, { color: c.teal }]}>
+              View All ({bookings.length}) →
+            </Text>
           </Pressable>
         </View>
 
-        {pendingBookings.length === 0 ? (
+        {pendingRequests.length === 0 ? (
           <View style={styles.emptyMini}>
             <CheckCircle size={18} color={c.success} />
             <Text style={[styles.emptyMiniText, { color: c.inkSoft }]}>
-              All bookings are currently assigned.
+              No pending customer requests awaiting workforce dispatch.
             </Text>
           </View>
         ) : (
-          pendingBookings.slice(0, 5).map((b) => {
+          pendingRequests.slice(0, 5).map((b) => {
             const svc = services.find((s) => s.id === b.service_id);
             return (
               <Pressable
@@ -197,60 +178,40 @@ export function AdminDashboardScreen({ onNavigate }) {
         )}
       </Card>
 
-      {/* Demand Breakdown */}
+      {/* Service Volume & Demand Distribution */}
       <Card style={styles.sectionCard}>
         <Text style={[styles.cardTitle, { color: c.ink, marginBottom: 12 }]}>
-          Demand by Taluka
+          Service Volume & Demand Distribution
         </Text>
-        {Object.entries(talukaCounts).map(([tal, cnt]) => {
-          const pct = Math.round((cnt / maxTaluka) * 100);
-          return (
-            <View key={tal} style={styles.barRow}>
-              <Text style={[styles.barLbl, { color: c.ink }]}>{tal}</Text>
-              <View style={[styles.barTrack, { backgroundColor: c.creamDark }]}>
-                <View style={[styles.barFillTeal, { backgroundColor: c.teal, width: `${pct}%` }]} />
-              </View>
-              <Text style={[styles.barVal, { color: c.ink }]}>{cnt}</Text>
-            </View>
-          );
-        })}
-      </Card>
-
-      <Card style={styles.sectionCard}>
-        <Text style={[styles.cardTitle, { color: c.ink, marginBottom: 12 }]}>
-          Service Demand Breakdown
-        </Text>
-        {topServices.length === 0 ? (
+        {demandByService.length === 0 ? (
           <Text style={[styles.emptyMiniText, { color: c.inkSoft }]}>
             No service bookings recorded yet.
           </Text>
         ) : (
-          topServices.map(([name, cnt]) => {
-            const pct = Math.round((cnt / maxSvc) * 100);
+          demandByService.map(({ service, count }) => {
+            const pct = Math.round((count / maxDemand) * 100);
             return (
-              <View key={name} style={styles.barRow}>
-                <Text style={[styles.barLbl, { color: c.ink }]} numberOfLines={1}>
-                  {name}
-                </Text>
+              <View key={service.id} style={styles.barRow}>
+                <Text style={[styles.barLbl, { color: c.ink }]}>{service.name}</Text>
                 <View style={[styles.barTrack, { backgroundColor: c.creamDark }]}>
-                  <View style={[styles.barFillGold, { backgroundColor: c.gold, width: `${pct}%` }]} />
+                  <View style={[styles.barFillTeal, { backgroundColor: c.teal, width: `${pct}%` }]} />
                 </View>
-                <Text style={[styles.barVal, { color: c.ink }]}>{cnt}</Text>
+                <Text style={[styles.barVal, { color: c.ink }]}>{count}</Text>
               </View>
             );
           })
         )}
       </Card>
 
-      {/* Workforce Spotlight */}
-      <Card>
+      {/* Top Verified Climbers */}
+      <Card style={styles.sectionCard}>
         <View style={styles.cardHeader}>
-          <Text style={[styles.cardTitle, { color: c.ink }]}>Workforce Spotlight</Text>
+          <Text style={[styles.cardTitle, { color: c.ink }]}>Top Verified Climbers</Text>
           <Pressable onPress={() => onNavigate?.('adm-workforce')}>
             <Text style={[styles.linkText, { color: c.teal }]}>Manage →</Text>
           </Pressable>
         </View>
-        {professionals.slice(0, 4).map((p) => (
+        {topPros.map((p) => (
           <View key={p.id} style={[styles.proRow, { borderTopColor: c.line }]}>
             <View style={[styles.proAvatar, { backgroundColor: c.navy }]}>
               <Text style={styles.proAvatarText}>
@@ -267,6 +228,33 @@ export function AdminDashboardScreen({ onNavigate }) {
           </View>
         ))}
       </Card>
+
+      {/* Quick Operations Actions matching AdminDashboard.jsx */}
+      <Card>
+        <Text style={[styles.cardTitle, { color: c.ink, marginBottom: 12 }]}>
+          Quick Operations Actions
+        </Text>
+        <View style={{ gap: 10 }}>
+          <PrimaryButton
+            title="Dispatch Booking Queue"
+            variant="primary"
+            icon={ClipboardList}
+            onPress={() => onNavigate?.('adm-bookings')}
+          />
+          <PrimaryButton
+            title="Verify Workforce Profiles"
+            variant="gold"
+            icon={Users}
+            onPress={() => onNavigate?.('adm-workforce')}
+          />
+          <PrimaryButton
+            title="Review Safety Reports"
+            variant="ghost"
+            icon={AlertTriangle}
+            onPress={() => onNavigate?.('adm-safety')}
+          />
+        </View>
+      </Card>
     </ScrollView>
   );
 }
@@ -276,32 +264,31 @@ const styles = StyleSheet.create({
   content: { padding: 18, paddingBottom: 80 },
   statGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 14 },
   statCard: { width: '48.2%', borderRadius: 12, borderWidth: 1, padding: 14 },
-  statLabel: { fontSize: 11, fontFamily: FONTS.bodyBold, textTransform: 'uppercase' },
-  statValue: { fontSize: 21, fontFamily: FONTS.monoBold, marginTop: 4 },
-  statFoot: { fontSize: 11.5, fontFamily: FONTS.body, marginTop: 2 },
+  statLabel: { fontSize: 11, lineHeight: 16, fontFamily: FONTS.bodyBold, textTransform: 'uppercase' },
+  statValue: { fontSize: 21, lineHeight: 27, fontFamily: FONTS.monoBold, marginTop: 4 },
+  statFoot: { fontSize: 11.5, lineHeight: 16, fontFamily: FONTS.body, marginTop: 2 },
   sectionCard: { marginBottom: 14 },
   cardHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 },
-  cardTitle: { fontSize: 16, fontFamily: FONTS.display },
-  linkText: { fontSize: 12.5, fontFamily: FONTS.bodyBold },
+  cardTitle: { fontSize: 16, lineHeight: 22, fontFamily: FONTS.display, flex: 1 },
+  linkText: { fontSize: 12.5, lineHeight: 18, fontFamily: FONTS.bodyBold },
   emptyMini: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8 },
-  emptyMiniText: { fontSize: 13, fontFamily: FONTS.body },
+  emptyMiniText: { flex: 1, fontSize: 13, lineHeight: 18, fontFamily: FONTS.body },
   queueRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 10, borderTopWidth: 1, gap: 10 },
-  queueNum: { fontSize: 12.5, fontFamily: FONTS.monoSemi },
+  queueNum: { fontSize: 12.5, lineHeight: 18, fontFamily: FONTS.monoSemi },
   urgentTag: { backgroundColor: '#FEE2E2', paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4 },
-  urgentText: { fontSize: 9.5, fontFamily: FONTS.bodyBold, color: '#B3402C' },
+  urgentText: { fontSize: 9.5, lineHeight: 13, fontFamily: FONTS.bodyBold, color: '#B3402C' },
   callTag: { backgroundColor: '#FEF3C7', paddingHorizontal: 5, paddingVertical: 2, borderRadius: 4 },
-  callTagText: { fontSize: 9.5, fontFamily: FONTS.bodyBold, color: '#92400E' },
-  queueSvc: { fontSize: 13.5, fontFamily: FONTS.bodyBold, marginTop: 2 },
-  queueMeta: { fontSize: 12, fontFamily: FONTS.body, marginTop: 1 },
-  barRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 9 },
-  barLbl: { width: 92, fontSize: 12, fontFamily: FONTS.bodySemi },
+  callTagText: { fontSize: 9.5, lineHeight: 13, fontFamily: FONTS.bodyBold, color: '#92400E' },
+  queueSvc: { fontSize: 13.5, lineHeight: 19, fontFamily: FONTS.bodyBold, marginTop: 2 },
+  queueMeta: { fontSize: 12, lineHeight: 17, fontFamily: FONTS.body, marginTop: 1 },
+  barRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 10 },
+  barLbl: { width: 110, fontSize: 12, lineHeight: 17, fontFamily: FONTS.bodySemi },
   barTrack: { flex: 1, height: 9, borderRadius: 99, overflow: 'hidden' },
   barFillTeal: { height: '100%', borderRadius: 99 },
-  barFillGold: { height: '100%', borderRadius: 99 },
-  barVal: { width: 32, textAlign: 'right', fontSize: 12, fontFamily: FONTS.monoBold },
+  barVal: { width: 32, textAlign: 'right', fontSize: 12, lineHeight: 17, fontFamily: FONTS.monoBold },
   proRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 9, borderTopWidth: 1 },
   proAvatar: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   proAvatarText: { color: '#EFC873', fontFamily: FONTS.display, fontSize: 14 },
-  proName: { fontSize: 13.5, fontFamily: FONTS.bodyBold },
-  proMeta: { fontSize: 11.5, fontFamily: FONTS.body },
+  proName: { fontSize: 13.5, lineHeight: 19, fontFamily: FONTS.bodyBold },
+  proMeta: { fontSize: 11.5, lineHeight: 16, fontFamily: FONTS.body },
 });
