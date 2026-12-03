@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { forwardRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -7,6 +7,8 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { Eye, EyeOff } from 'lucide-react-native';
+import { KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import { COLORS, FONTS, STATUS_COLORS, TALUKAS, useThemeColors } from '../theme/colors';
 import { useLanguage } from '../context/LanguageContext';
 
@@ -22,6 +24,29 @@ export function Card({ children, style }) {
     >
       {children}
     </View>
+  );
+}
+
+export function FormScrollView({
+  children,
+  style,
+  contentContainerStyle,
+  bottomOffset = 44,
+  ...props
+}) {
+  return (
+    <KeyboardAwareScrollView
+      style={style}
+      contentContainerStyle={contentContainerStyle}
+      bottomOffset={bottomOffset}
+      extraKeyboardSpace={18}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+      showsVerticalScrollIndicator={false}
+      {...props}
+    >
+      {children}
+    </KeyboardAwareScrollView>
   );
 }
 
@@ -85,8 +110,8 @@ export function PrimaryButton({
 
   const computedOpacity = isSecondaryDisabled ? 0.7 : isInactive ? 0.45 : 1;
 
-  const padY = size === 'sm' ? 8 : size === 'lg' ? 12 : 10;
-  const padX = size === 'sm' ? 12 : size === 'lg' ? 24 : 16;
+  const padY = size === 'sm' ? 9 : size === 'lg' ? 12 : 10;
+  const padX = size === 'sm' ? 14 : size === 'lg' ? 24 : 16;
   const fontSize = size === 'sm' ? 12.5 : size === 'lg' ? 15 : 14;
   const lineHeight = size === 'sm' ? 18 : size === 'lg' ? 22 : 20;
   const iconSize = size === 'sm' ? 14 : size === 'lg' ? 18 : 16;
@@ -96,6 +121,7 @@ export function PrimaryButton({
     <Pressable
       onPress={onPress}
       disabled={isInactive}
+      hitSlop={4}
       style={({ pressed }) => [
         styles.btn,
         {
@@ -105,7 +131,7 @@ export function PrimaryButton({
           paddingVertical: padY,
           paddingHorizontal: padX,
           borderRadius: size === 'sm' ? 6 : size === 'lg' ? 10 : 8,
-          minHeight: size === 'sm' ? 36 : size === 'lg' ? 46 : 40,
+          minHeight: size === 'sm' ? 44 : size === 'lg' ? 48 : 44,
           opacity: pressed && !isInactive ? 0.86 : isInactive && isPrimary ? 0.7 : computedOpacity,
         },
         style,
@@ -136,20 +162,39 @@ export function PrimaryButton({
   );
 }
 
-export function InputField({
-  label,
-  value,
-  onChangeText,
-  placeholder,
-  keyboardType = 'default',
-  secureTextEntry = false,
-  multiline = false,
-  maxLength,
-  editable = true,
-  required = false,
-  error,
-}) {
+export const InputField = forwardRef(function InputField(
+  {
+    label,
+    value,
+    onChangeText,
+    placeholder,
+    keyboardType = 'default',
+    secureTextEntry = false,
+    multiline = false,
+    maxLength,
+    editable = true,
+    required = false,
+    error,
+    returnKeyType = 'done',
+    onSubmitEditing,
+    blurOnSubmit = true,
+    autoCapitalize,
+    autoCorrect,
+  },
+  ref
+) {
   const c = useThemeColors();
+  const [revealed, setRevealed] = useState(false);
+
+  const isPassword = Boolean(secureTextEntry);
+  const effectiveAutoCapitalize =
+    autoCapitalize ??
+    (isPassword || keyboardType === 'phone-pad' || keyboardType === 'number-pad' || keyboardType === 'numeric'
+      ? 'none'
+      : 'sentences');
+  const effectiveAutoCorrect =
+    autoCorrect ?? !(isPassword || keyboardType === 'phone-pad' || keyboardType === 'number-pad' || keyboardType === 'numeric');
+
   return (
     <View style={styles.fieldWrap}>
       {!!label && (
@@ -158,30 +203,56 @@ export function InputField({
           {required ? <Text style={{ color: c.danger }}> *</Text> : null}
         </Text>
       )}
-      <TextInput
-        value={value}
-        onChangeText={onChangeText}
-        placeholder={placeholder}
-        placeholderTextColor={c.inkMuted}
-        keyboardType={keyboardType}
-        secureTextEntry={secureTextEntry}
-        multiline={multiline}
-        maxLength={maxLength}
-        editable={editable}
+      <View
         style={[
-          styles.input,
+          styles.inputBox,
           {
             backgroundColor: editable ? c.cream : c.creamDark,
             borderColor: error ? c.danger : c.line,
-            color: editable ? c.ink : c.inkSoft,
           },
-          multiline && { minHeight: 82, textAlignVertical: 'top' },
+          multiline && { minHeight: 86, alignItems: 'flex-start' },
         ]}
-      />
+      >
+        <TextInput
+          ref={ref}
+          value={value}
+          onChangeText={onChangeText}
+          placeholder={placeholder}
+          placeholderTextColor={c.inkMuted}
+          keyboardType={keyboardType}
+          secureTextEntry={isPassword && !revealed}
+          multiline={multiline}
+          maxLength={maxLength}
+          editable={editable}
+          returnKeyType={multiline ? 'default' : returnKeyType}
+          onSubmitEditing={onSubmitEditing}
+          blurOnSubmit={multiline ? false : blurOnSubmit}
+          autoCapitalize={effectiveAutoCapitalize}
+          autoCorrect={effectiveAutoCorrect}
+          style={[
+            styles.inputInner,
+            { color: editable ? c.ink : c.inkSoft },
+            multiline && { minHeight: 74, textAlignVertical: 'top', paddingVertical: 10 },
+          ]}
+        />
+        {isPassword && (
+          <Pressable
+            onPress={() => setRevealed((p) => !p)}
+            style={styles.eyeToggleBtn}
+            accessibilityLabel={revealed ? 'Hide password' : 'Show password'}
+          >
+            {revealed ? (
+              <EyeOff size={18} color={c.inkSoft} />
+            ) : (
+              <Eye size={18} color={c.inkSoft} />
+            )}
+          </Pressable>
+        )}
+      </View>
       {!!error && <Text style={[styles.errText, { color: c.danger }]}>{error}</Text>}
     </View>
   );
-}
+});
 
 export function TalukaChipPicker({ label, value, onChange, includeAll = false }) {
   const c = useThemeColors();
@@ -311,15 +382,28 @@ const styles = StyleSheet.create({
     letterSpacing: 0.4,
     marginBottom: 6,
   },
-  input: {
+  inputBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
     borderWidth: 1,
     borderRadius: 8,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
     minHeight: 44,
+    paddingLeft: 14,
+    paddingRight: 8,
+  },
+  inputInner: {
+    flex: 1,
+    minHeight: 42,
+    paddingVertical: 10,
     fontSize: 14.5,
     lineHeight: 20,
     fontFamily: FONTS.body,
+  },
+  eyeToggleBtn: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   errText: {
     fontSize: 12,
@@ -333,9 +417,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   chip: {
-    minHeight: 36,
+    minHeight: 44,
     paddingHorizontal: 14,
-    paddingVertical: 8,
+    paddingVertical: 10,
     borderRadius: 999,
     borderWidth: 1,
     justifyContent: 'center',

@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Image,
+  Keyboard,
   Modal,
+  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -39,6 +41,19 @@ export function AppShell({
   const { language, setLanguage, t } = useLanguage();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [langModalOpen, setLangModalOpen] = useState(false);
+  const [keyboardVisible, setKeyboardVisible] = useState(false);
+
+  // Hide bottom tab bar while keyboard is open
+  useEffect(() => {
+    const showEv = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hideEv = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const subShow = Keyboard.addListener(showEv, () => setKeyboardVisible(true));
+    const subHide = Keyboard.addListener(hideEv, () => setKeyboardVisible(false));
+    return () => {
+      subShow.remove();
+      subHide.remove();
+    };
+  }, []);
 
   const initials = (user?.full_name || user?.name || user?.username || 'SF')
     .split(' ')
@@ -63,17 +78,19 @@ export function AppShell({
 
   return (
     <SafeAreaView style={[styles.safe, { backgroundColor: c.paper }]}>
-      {/* Website Topbar (.topbar at max-width: 600px: column, H1 row 1 + top-actions row 2) */}
+      {/* Website Topbar (.topbar) */}
       <View
         style={[
           styles.topbar,
           { backgroundColor: c.paper, borderBottomColor: c.line },
         ]}
       >
-        {/* Row 1: .topbar-left */}
         <View style={styles.topbarLeft}>
           <Pressable
-            onPress={() => setDrawerOpen(true)}
+            onPress={() => {
+              Keyboard.dismiss();
+              setDrawerOpen(true);
+            }}
             style={[styles.menuBtn, { borderColor: c.line }]}
             accessibilityLabel="Open Navigation Menu"
           >
@@ -82,7 +99,6 @@ export function AppShell({
           <Text style={[styles.topTitle, { color: c.ink }]}>{title}</Text>
         </View>
 
-        {/* Row 2: .top-actions */}
         <View style={styles.topActions}>
           {!!topActionLabel && onTopAction && (
             <Pressable
@@ -95,7 +111,10 @@ export function AppShell({
           )}
 
           <Pressable
-            onPress={() => setLangModalOpen(true)}
+            onPress={() => {
+              Keyboard.dismiss();
+              setLangModalOpen(true);
+            }}
             style={[
               styles.langPill,
               { backgroundColor: c.cream, borderColor: c.line },
@@ -143,8 +162,8 @@ export function AppShell({
       {/* Main Content Area (.cream backdrop) */}
       <View style={[styles.body, { backgroundColor: c.cream }]}>{children}</View>
 
-      {/* Website Bottom Mobile Navigation (MobileNav.jsx with lucide icons) */}
-      {bottomTabs.length > 0 && (
+      {/* Website Bottom Mobile Navigation (hidden automatically when keyboard is open) */}
+      {bottomTabs.length > 0 && !keyboardVisible && (
         <View
           style={[
             styles.bottomNav,
@@ -157,7 +176,10 @@ export function AppShell({
             return (
               <Pressable
                 key={tab.id}
-                onPress={() => onNavigate(tab.id)}
+                onPress={() => {
+                  Keyboard.dismiss();
+                  onNavigate(tab.id);
+                }}
                 style={styles.bottomItem}
               >
                 {Icon ? (
@@ -177,7 +199,7 @@ export function AppShell({
         </View>
       )}
 
-      {/* Website Deep Navy Slide-Out Sidebar Drawer (Sidebar.jsx) */}
+      {/* Deep Navy Slide-Out Sidebar Drawer (Sidebar.jsx) */}
       <Modal
         visible={drawerOpen}
         transparent
@@ -186,7 +208,6 @@ export function AppShell({
       >
         <View style={styles.drawerOverlay}>
           <View style={styles.drawerPanel}>
-            {/* Brand Header */}
             <View style={styles.drawerBrand}>
               <Image
                 source={require('../../assets/icon.png')}
@@ -201,17 +222,16 @@ export function AppShell({
               </Pressable>
             </View>
 
-            {/* User Info Badge (Hidden for Professional role matching Sidebar.jsx line 250) */}
             {role !== 'professional' && (
               <View style={styles.drawerUserCard}>
                 <View style={styles.avatar}>
                   <Text style={styles.avatarText}>{initials}</Text>
                 </View>
                 <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={styles.drawerUserName} numberOfLines={1}>
+                  <Text style={styles.drawerUserName}>
                     {user?.full_name || user?.name || user?.username || 'User'}
                   </Text>
-                  <Text style={styles.drawerUserRole} numberOfLines={1}>
+                  <Text style={styles.drawerUserRole}>
                     {t(`role_${role}`, role || '')}
                     {user?.taluka ? ` · ${translateTaluka(user.taluka)}` : ''}
                   </Text>
@@ -219,7 +239,6 @@ export function AppShell({
               </View>
             )}
 
-            {/* Navigation Groups */}
             <ScrollView style={{ flex: 1 }} showsVerticalScrollIndicator={false}>
               {navSections.map((sec) => (
                 <View key={sec.group} style={styles.navGroup}>
@@ -262,7 +281,6 @@ export function AppShell({
               ))}
             </ScrollView>
 
-            {/* Pinned Sign Out Footer */}
             <Pressable
               onPress={() => {
                 setDrawerOpen(false);
@@ -281,7 +299,7 @@ export function AppShell({
         </View>
       </Modal>
 
-      {/* Website Language Switcher Modal */}
+      {/* Language Switcher Modal */}
       <Modal
         visible={langModalOpen}
         transparent
@@ -347,7 +365,9 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   menuBtn: {
-    padding: 6,
+    minWidth: 44,
+    minHeight: 44,
+    padding: 8,
     borderRadius: 8,
     borderWidth: 1,
     alignItems: 'center',
@@ -373,10 +393,12 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 6,
     paddingHorizontal: 10,
-    paddingVertical: 5,
+    paddingVertical: 8,
+    minHeight: 38,
   },
   topActionText: {
     fontSize: 12,
+    lineHeight: 16,
     fontFamily: FONTS.bodySemi,
   },
   langPill: {
@@ -386,8 +408,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 20,
     paddingHorizontal: 12,
-    paddingVertical: 6,
-    minHeight: 32,
+    paddingVertical: 8,
+    minHeight: 38,
   },
   langPillText: {
     fontSize: 12.5,
@@ -401,8 +423,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 20,
     paddingHorizontal: 12,
-    paddingVertical: 6,
-    minHeight: 32,
+    paddingVertical: 8,
+    minHeight: 38,
   },
   userPillName: {
     fontSize: 12.5,
@@ -420,6 +442,7 @@ const styles = StyleSheet.create({
   },
   verifiedTagText: {
     fontSize: 11,
+    lineHeight: 15,
     fontFamily: FONTS.bodyBold,
     color: '#8a6a1f',
   },
@@ -434,6 +457,7 @@ const styles = StyleSheet.create({
   },
   adminTagText: {
     fontSize: 11,
+    lineHeight: 15,
     fontFamily: FONTS.bodyBold,
     color: COLORS.navyMid,
   },
@@ -448,6 +472,7 @@ const styles = StyleSheet.create({
   },
   superAdminTagText: {
     fontSize: 11,
+    lineHeight: 15,
     fontFamily: FONTS.bodyBold,
     color: '#FFFFFF',
   },
@@ -455,7 +480,7 @@ const styles = StyleSheet.create({
   bottomNav: {
     flexDirection: 'row',
     borderTopWidth: 1,
-    paddingVertical: 8,
+    paddingVertical: 6,
     paddingHorizontal: 8,
     justifyContent: 'space-around',
   },
@@ -464,6 +489,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
+    minHeight: 44,
     paddingVertical: 4,
   },
   bottomLabel: {
@@ -495,20 +521,9 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(255,255,255,0.1)',
   },
-  brandLogo: {
-    width: 36,
-    height: 36,
-    borderRadius: 9,
-  },
-  brandTitle: {
-    flex: 1,
-    color: '#FFFFFF',
-    fontSize: 18,
-    fontFamily: FONTS.display,
-  },
-  closeBtn: {
-    padding: 6,
-  },
+  brandLogo: { width: 36, height: 36, borderRadius: 9 },
+  brandTitle: { flex: 1, color: '#FFFFFF', fontSize: 18, lineHeight: 23, fontFamily: FONTS.display },
+  closeBtn: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   drawerUserCard: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -527,28 +542,14 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  avatarText: {
-    color: '#FFFFFF',
-    fontFamily: FONTS.bodyBold,
-    fontSize: 13,
-  },
-  drawerUserName: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontFamily: FONTS.bodyBold,
-  },
-  drawerUserRole: {
-    color: COLORS.goldLight,
-    fontSize: 11.5,
-    fontFamily: FONTS.bodySemi,
-    marginTop: 1,
-  },
-  navGroup: {
-    marginTop: 12,
-  },
+  avatarText: { color: '#FFFFFF', fontFamily: FONTS.bodyBold, fontSize: 13 },
+  drawerUserName: { color: '#FFFFFF', fontSize: 14, lineHeight: 19, fontFamily: FONTS.bodyBold },
+  drawerUserRole: { color: COLORS.goldLight, fontSize: 11.5, lineHeight: 16, fontFamily: FONTS.bodySemi, marginTop: 1 },
+  navGroup: { marginTop: 12 },
   navGroupTitle: {
     color: '#8FB0C0',
     fontSize: 11,
+    lineHeight: 15,
     fontFamily: FONTS.bodyBold,
     textTransform: 'uppercase',
     letterSpacing: 0.7,
@@ -559,24 +560,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+    minHeight: 44,
     paddingVertical: 10,
     paddingHorizontal: 10,
     borderRadius: 8,
     marginBottom: 2,
   },
-  navItemActive: {
-    backgroundColor: 'rgba(255,255,255,0.14)',
-  },
-  navItemText: {
-    flex: 1,
-    color: '#D9E6EC',
-    fontSize: 13.5,
-    fontFamily: FONTS.bodySemi,
-  },
-  navItemTextActive: {
-    color: COLORS.goldLight,
-    fontFamily: FONTS.bodyBold,
-  },
+  navItemActive: { backgroundColor: 'rgba(255,255,255,0.14)' },
+  navItemText: { flex: 1, color: '#D9E6EC', fontSize: 13.5, lineHeight: 19, fontFamily: FONTS.bodySemi },
+  navItemTextActive: { color: COLORS.goldLight, fontFamily: FONTS.bodyBold },
   navCount: {
     backgroundColor: COLORS.gold,
     borderRadius: 99,
@@ -587,55 +579,38 @@ const styles = StyleSheet.create({
     paddingHorizontal: 6,
     paddingVertical: 2,
   },
-  navCountText: {
-    color: COLORS.navyDeep,
-    fontSize: 11,
-    fontFamily: FONTS.monoBold,
-  },
+  navCountText: { color: COLORS.navyDeep, fontSize: 11, lineHeight: 14, fontFamily: FONTS.monoBold },
   logoutBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
+    minHeight: 44,
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.2)',
     borderRadius: 10,
     paddingVertical: 11,
     marginTop: 12,
   },
-  logoutText: {
-    color: '#FCA5A5',
-    fontSize: 13.5,
-    fontFamily: FONTS.bodyBold,
-  },
+  logoutText: { color: '#FCA5A5', fontSize: 13.5, lineHeight: 19, fontFamily: FONTS.bodyBold },
   modalBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(8,26,40,0.58)',
     justifyContent: 'center',
     padding: 24,
   },
-  langModalBox: {
-    borderRadius: 16,
-    padding: 18,
-    borderWidth: 1,
-  },
-  langModalTitle: {
-    fontSize: 16,
-    fontFamily: FONTS.display,
-    marginBottom: 12,
-  },
+  langModalBox: { borderRadius: 16, padding: 18, borderWidth: 1 },
+  langModalTitle: { fontSize: 16, lineHeight: 22, fontFamily: FONTS.display, marginBottom: 12 },
   langOption: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingVertical: 12,
+    minHeight: 44,
+    paddingVertical: 11,
     paddingHorizontal: 12,
     borderRadius: 10,
     borderWidth: 1,
     marginBottom: 8,
   },
-  langOptTitle: {
-    fontSize: 14.5,
-    fontFamily: FONTS.bodySemi,
-  },
+  langOptTitle: { fontSize: 14.5, lineHeight: 20, fontFamily: FONTS.bodySemi },
 });

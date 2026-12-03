@@ -130,6 +130,8 @@ export function ProJobsScreen() {
         data={filtered}
         keyExtractor={(item) => String(item.id)}
         contentContainerStyle={styles.listContent}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         ListHeaderComponent={
           <Text style={[styles.heading, { color: c.ink }]}>
             Assigned Work Orders ({bookings.length})

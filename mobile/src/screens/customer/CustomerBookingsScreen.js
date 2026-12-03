@@ -67,6 +67,8 @@ export function CustomerBookingsScreen({ onNewBooking }) {
         data={bookings}
         keyExtractor={(item) => String(item.id)}
         contentContainerStyle={styles.listContent}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         refreshControl={
           <RefreshControl
             refreshing={refreshing}

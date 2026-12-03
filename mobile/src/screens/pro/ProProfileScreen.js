@@ -1,9 +1,9 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Alert,
   Image,
+  Keyboard,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -12,12 +12,12 @@ import * as ImagePicker from 'expo-image-picker';
 import { Save, Camera, Trash2, Upload, Check } from 'lucide-react-native';
 import { COLORS, FONTS, useThemeColors } from '../../theme/colors';
 import { useAuth } from '../../context/AuthContext';
-import { useLanguage } from '../../context/LanguageContext';
 import { professionalAPI, servicesAPI } from '../../services/api';
 import { getCleanServiceIcon } from '../../utils/serviceImages';
 import {
   Badge,
   Card,
+  FormScrollView,
   InputField,
   LoadingSpinner,
   PrimaryButton,
@@ -29,6 +29,9 @@ export function ProProfileScreen() {
   const { user, refreshUser } = useAuth();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+
+  const expRef = useRef(null);
+  const certRef = useRef(null);
 
   const [fullName, setFullName] = useState('');
   const [avatarUrl, setAvatarUrl] = useState('');
@@ -91,6 +94,7 @@ export function ProProfileScreen() {
   };
 
   const handleSave = async () => {
+    Keyboard.dismiss();
     if (!fullName.trim()) {
       Alert.alert('Required', 'Please enter your full name.');
       return;
@@ -127,9 +131,10 @@ export function ProProfileScreen() {
     .toUpperCase();
 
   return (
-    <ScrollView
+    <FormScrollView
       style={[styles.page, { backgroundColor: c.cream }]}
       contentContainerStyle={styles.content}
+      bottomOffset={56}
     >
       <Card>
         <View style={styles.titleRow}>
@@ -137,7 +142,6 @@ export function ProProfileScreen() {
           <Badge status={proStatus} />
         </View>
 
-        {/* Professional Photo Upload Banner matching ProfessionalProfile.jsx */}
         <View
           style={[
             styles.avatarBanner,
@@ -157,6 +161,7 @@ export function ProProfileScreen() {
             )}
             <Pressable
               onPress={handlePickPhoto}
+              hitSlop={10}
               style={[styles.cameraBadge, { backgroundColor: c.teal }]}
             >
               <Camera size={13} color="#FFFFFF" />
@@ -192,13 +197,23 @@ export function ProProfileScreen() {
           label="Full Name"
           value={fullName}
           onChangeText={setFullName}
+          autoCapitalize="words"
+          returnKeyType="next"
+          blurOnSubmit={false}
+          onSubmitEditing={() => expRef.current?.focus()}
           required
         />
+
         <InputField
+          ref={expRef}
           label="Years of Tree Climbing Experience"
           value={experienceYears}
           onChangeText={(tVal) => setExperienceYears(tVal.replace(/\D/g, ''))}
-          keyboardType="numeric"
+          keyboardType="number-pad"
+          maxLength={2}
+          returnKeyType="next"
+          blurOnSubmit={false}
+          onSubmitEditing={() => certRef.current?.focus()}
           required
         />
 
@@ -209,10 +224,14 @@ export function ProProfileScreen() {
         />
 
         <InputField
+          ref={certRef}
           label="Safety Certification / Training Body"
           value={safetyCert}
           onChangeText={setSafetyCert}
           placeholder="e.g. Certified Master Climber (CPCRI / Agricultural Dept)"
+          autoCapitalize="words"
+          returnKeyType="done"
+          onSubmitEditing={handleSave}
         />
 
         <Text style={[styles.capLabel, { color: c.inkSoft }]}>
@@ -270,20 +289,20 @@ export function ProProfileScreen() {
           style={{ width: '100%' }}
         />
       </Card>
-    </ScrollView>
+    </FormScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   page: { flex: 1 },
-  content: { padding: 18, paddingBottom: 40 },
+  content: { padding: 18, paddingBottom: 56 },
   titleRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
     marginBottom: 16,
   },
-  heading: { fontSize: 18, fontFamily: FONTS.display },
+  heading: { fontSize: 18, lineHeight: 24, fontFamily: FONTS.display },
   avatarBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -307,17 +326,18 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 0,
     right: 0,
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     borderWidth: 2,
     borderColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  photoTitle: { fontSize: 14, fontFamily: FONTS.bodyBold, marginBottom: 8 },
+  photoTitle: { fontSize: 14, lineHeight: 19, fontFamily: FONTS.bodyBold, marginBottom: 8 },
   capLabel: {
     fontSize: 12,
+    lineHeight: 17,
     fontFamily: FONTS.bodyBold,
     textTransform: 'uppercase',
     marginBottom: 8,
@@ -327,6 +347,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
+    minHeight: 44,
     padding: 12,
     borderRadius: 8,
     borderWidth: 1,
@@ -339,5 +360,5 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  skillName: { fontSize: 14, flex: 1 },
+  skillName: { fontSize: 14, lineHeight: 19, flex: 1 },
 });

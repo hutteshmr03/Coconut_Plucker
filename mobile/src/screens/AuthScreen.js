@@ -1,14 +1,11 @@
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import {
   Image,
-  KeyboardAvoidingView,
+  Keyboard,
   Modal,
-  Platform,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -20,25 +17,30 @@ import {
   Globe,
   ChevronDown,
   Check,
-  Eye,
-  EyeOff,
 } from 'lucide-react-native';
 import { useAuth } from '../context/AuthContext';
 import { LANGUAGES, useLanguage } from '../context/LanguageContext';
 import { authAPI } from '../services/api';
 import { COLORS, FONTS, useThemeColors } from '../theme/colors';
-import { InputField, PrimaryButton, TalukaChipPicker } from '../components/ui';
+import {
+  FormScrollView,
+  InputField,
+  PrimaryButton,
+  TalukaChipPicker,
+} from '../components/ui';
 
 export function AuthScreen() {
   const c = useThemeColors();
   const { setSession } = useAuth();
   const { language, setLanguage, t } = useLanguage();
 
+  const signupPhoneRef = useRef(null);
+  const signupAddressRef = useRef(null);
+
   const [mode, setMode] = useState('login'); // 'login' | 'signup'
   const [loginStep, setLoginStep] = useState('phone'); // 'phone' | 'password'
   const [loginPhone, setLoginPhone] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
-  const [showPass, setShowPass] = useState(false);
   const [pendingUser, setPendingUser] = useState(null);
 
   // Sign up fields matching AuthPage.jsx
@@ -54,6 +56,7 @@ export function AuthScreen() {
   const activeLang = LANGUAGES.find((l) => l.code === language) || LANGUAGES[0];
 
   const switchMode = (nextMode) => {
+    Keyboard.dismiss();
     setMode(nextMode);
     setLoginStep('phone');
     setError('');
@@ -62,13 +65,12 @@ export function AuthScreen() {
   };
 
   const handleLoginPhoneSubmit = async () => {
-    const raw = loginPhone.trim();
-    const digitsOnly = raw.replace(/\D/g, '');
+    Keyboard.dismiss();
+    const digitsOnly = loginPhone.replace(/\D/g, '');
     const pClean = digitsOnly.length >= 10 ? digitsOnly.slice(-10) : digitsOnly;
-    const uClean = raw.toLowerCase();
 
-    if (!pClean && !uClean) {
-      setError('Please enter your 10-digit mobile phone number');
+    if (pClean.length !== 10) {
+      setError('Please enter a valid 10-digit mobile phone number');
       return;
     }
 
@@ -76,9 +78,9 @@ export function AuthScreen() {
     setLoading(true);
     try {
       const res = await authAPI.login({
-        identifier: raw,
+        identifier: pClean,
         phone: pClean,
-        username: raw,
+        username: pClean,
       });
       if (res?.user && res?.access_token) {
         if (res.user.role === 'admin' || res.user.role === 'super_admin') {
@@ -96,20 +98,17 @@ export function AuthScreen() {
       if (msg.includes('password is required')) {
         setError('');
         setPendingUser({
-          phone: pClean || raw,
-          username: raw,
-          role:
-            uClean === 'superadmin' || uClean === 'super_admin' || pClean === '9999900000'
-              ? 'super_admin'
-              : 'admin',
-          full_name: uClean === 'superadmin' ? 'Chief Platform Admin' : 'Administrator',
+          phone: pClean,
+          username: pClean,
+          role: pClean === '9999900000' ? 'super_admin' : 'admin',
+          full_name: pClean === '9999900000' ? 'Chief Platform Admin' : 'Administrator',
         });
         setAdminPassword('');
         setLoginStep('password');
       } else {
         setError(
           err?.message ||
-            `Mobile number +91 ${pClean || raw} is not registered yet. Please tap "${t('tab_signup')}" above to create an account.`
+            `Mobile number +91 ${pClean} is not registered yet. Please tap "${t('tab_signup')}" above to create an account.`
         );
       }
     } finally {
@@ -118,6 +117,7 @@ export function AuthScreen() {
   };
 
   const handleAdminPasswordSubmit = async () => {
+    Keyboard.dismiss();
     const passClean = adminPassword.trim();
     if (!pendingUser) {
       setError('Session expired. Please enter your mobile number again.');
@@ -132,10 +132,7 @@ export function AuthScreen() {
     setError('');
     setLoading(true);
     try {
-      const ident =
-        pendingUser.role === 'super_admin'
-          ? pendingUser.username || pendingUser.phone
-          : pendingUser.phone || pendingUser.username;
+      const ident = pendingUser.phone || pendingUser.username;
       const res = await authAPI.login({
         identifier: ident,
         username: ident,
@@ -154,6 +151,7 @@ export function AuthScreen() {
   };
 
   const handleSignupSubmit = async () => {
+    Keyboard.dismiss();
     const digitsOnly = signupPhone.replace(/\D/g, '');
     const pClean = digitsOnly.length >= 10 ? digitsOnly.slice(-10) : digitsOnly;
 
@@ -198,10 +196,13 @@ export function AuthScreen() {
 
   return (
     <SafeAreaView style={styles.root}>
-      {/* Top Right Dark Language Switcher matching AuthPage.jsx line 239 */}
+      {/* Top Right Dark Language Switcher */}
       <View style={styles.topLangBar}>
         <Pressable
-          onPress={() => setLangModalOpen(true)}
+          onPress={() => {
+            Keyboard.dismiss();
+            setLangModalOpen(true);
+          }}
           style={styles.darkLangPill}
         >
           <Globe size={14} color="#F5B041" />
@@ -210,223 +211,229 @@ export function AuthScreen() {
         </Pressable>
       </View>
 
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
-        style={{ flex: 1 }}
+      <FormScrollView
+        contentContainerStyle={styles.scroll}
+        bottomOffset={64}
       >
-        <ScrollView
-          contentContainerStyle={styles.scroll}
-          keyboardShouldPersistTaps="handled"
-        >
-          {/* Brand Header */}
-          <View style={styles.brandHeader}>
-            <Image
-              source={require('../../assets/icon.png')}
-              style={styles.logo}
-            />
-            <Text style={styles.brandTitle}>{t('brand_name')}</Text>
-            <Text style={styles.brandTagline}>{t('brand_tagline')}</Text>
+        {/* Brand Header */}
+        <View style={styles.brandHeader}>
+          <Image
+            source={require('../../assets/icon.png')}
+            style={styles.logo}
+          />
+          <Text style={styles.brandTitle}>{t('brand_name')}</Text>
+          <Text style={styles.brandTagline}>{t('brand_tagline')}</Text>
+        </View>
+
+        {/* White Auth Card */}
+        <View style={[styles.authCard, { backgroundColor: c.paper }]}>
+          <View style={[styles.tabsRow, { borderBottomColor: c.line }]}>
+            <Pressable
+              onPress={() => switchMode('login')}
+              style={[
+                styles.tabBtn,
+                mode === 'login' && { borderBottomColor: c.teal },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.tabText,
+                  { color: mode === 'login' ? c.teal : c.inkSoft },
+                ]}
+              >
+                {t('tab_login')}
+              </Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => switchMode('signup')}
+              style={[
+                styles.tabBtn,
+                mode === 'signup' && { borderBottomColor: c.teal },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.tabText,
+                  { color: mode === 'signup' ? c.teal : c.inkSoft },
+                ]}
+              >
+                {t('tab_signup')}
+              </Text>
+            </Pressable>
           </View>
 
-          {/* White Auth Card */}
-          <View style={[styles.authCard, { backgroundColor: c.paper }]}>
-            {/* Log In vs Sign Up underline tabs */}
-            <View style={[styles.tabsRow, { borderBottomColor: c.line }]}>
-              <Pressable
-                onPress={() => switchMode('login')}
-                style={[
-                  styles.tabBtn,
-                  mode === 'login' && { borderBottomColor: c.teal },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.tabText,
-                    { color: mode === 'login' ? c.teal : c.inkSoft },
-                  ]}
-                >
-                  {t('tab_login')}
-                </Text>
-              </Pressable>
-
-              <Pressable
-                onPress={() => switchMode('signup')}
-                style={[
-                  styles.tabBtn,
-                  mode === 'signup' && { borderBottomColor: c.teal },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.tabText,
-                    { color: mode === 'signup' ? c.teal : c.inkSoft },
-                  ]}
-                >
-                  {t('tab_signup')}
-                </Text>
-              </Pressable>
+          {!!error && (
+            <View style={styles.errorBox}>
+              <Text style={[styles.errorText, { color: c.danger }]}>{error}</Text>
             </View>
+          )}
 
-            {!!error && (
-              <View style={styles.errorBox}>
-                <Text style={[styles.errorText, { color: c.danger }]}>{error}</Text>
-              </View>
-            )}
+          {/* SECTION 1: LOG IN */}
+          {mode === 'login' && loginStep === 'phone' && (
+            <View>
+              <InputField
+                label={t('auth_mobile_label')}
+                placeholder={t('auth_mobile_placeholder')}
+                value={loginPhone}
+                onChangeText={(txt) => setLoginPhone(txt.replace(/\D/g, '').slice(0, 10))}
+                keyboardType="phone-pad"
+                maxLength={10}
+                autoCapitalize="none"
+                autoCorrect={false}
+                returnKeyType="done"
+                onSubmitEditing={handleLoginPhoneSubmit}
+                required
+              />
 
-            {/* SECTION 1: LOG IN */}
-            {mode === 'login' && loginStep === 'phone' && (
-              <View>
-                <InputField
-                  label={t('auth_mobile_label')}
-                  placeholder={t('auth_mobile_placeholder')}
-                  value={loginPhone}
-                  onChangeText={setLoginPhone}
-                  keyboardType="default"
-                  required
+              <View style={{ marginTop: 8 }}>
+                <PrimaryButton
+                  title={t('auth_btn_send_otp')}
+                  variant="primary"
+                  size="lg"
+                  icon={Smartphone}
+                  loading={loading}
+                  onPress={handleLoginPhoneSubmit}
                 />
-
-                <View style={{ marginTop: 10 }}>
-                  <PrimaryButton
-                    title={t('auth_btn_send_otp')}
-                    variant="primary"
-                    size="lg"
-                    icon={Smartphone}
-                    loading={loading}
-                    onPress={handleLoginPhoneSubmit}
-                  />
-                </View>
               </View>
-            )}
+            </View>
+          )}
 
-            {/* Step 2B: Automatic Admin & Super Admin Password Login */}
-            {mode === 'login' && loginStep === 'password' && (
-              <View>
-                <Text style={[styles.subInfo, { color: c.inkSoft }]}>
-                  Enter password for <Text style={{ fontFamily: FONTS.bodyBold, color: c.ink }}>{loginPhone}</Text>
+          {/* Step 2B: Automatic Admin & Super Admin Password Login */}
+          {mode === 'login' && loginStep === 'password' && (
+            <View>
+              <Text style={[styles.subInfo, { color: c.inkSoft }]}>
+                Enter password for{' '}
+                <Text style={{ fontFamily: FONTS.bodyBold, color: c.ink }}>
+                  {loginPhone}
                 </Text>
+              </Text>
 
-                {pendingUser && (
-                  <View
-                    style={[
-                      styles.adminIdentityBox,
-                      { backgroundColor: c.cream, borderColor: c.line },
-                    ]}
-                  >
-                    <Text style={[styles.identityLine, { color: c.ink }]}>
-                      Welcome, <Text style={{ fontFamily: FONTS.bodyBold }}>{pendingUser.full_name}</Text>
+              {pendingUser && (
+                <View
+                  style={[
+                    styles.adminIdentityBox,
+                    { backgroundColor: c.cream, borderColor: c.line },
+                  ]}
+                >
+                  <Text style={[styles.identityLine, { color: c.ink }]}>
+                    Welcome,{' '}
+                    <Text style={{ fontFamily: FONTS.bodyBold }}>
+                      {pendingUser.full_name}
                     </Text>
-                    <Text style={[styles.identityRole, { color: c.inkSoft }]}>
-                      Role:{' '}
-                      {pendingUser.role === 'super_admin'
-                        ? 'Super Administrator'
-                        : 'Administrator'}
-                    </Text>
-                  </View>
-                )}
-
-                <View style={{ marginBottom: 14 }}>
-                  <Text style={[styles.passLabel, { color: c.ink }]}>
-                    {t('auth_admin_pass_label', 'Password')} <Text style={{ color: c.danger }}>*</Text>
                   </Text>
-                  <View
-                    style={[
-                      styles.passWrap,
-                      { backgroundColor: c.paper, borderColor: c.line },
-                    ]}
-                  >
-                    <TextInput
-                      value={adminPassword}
-                      onChangeText={setAdminPassword}
-                      placeholder={t('auth_admin_pass_placeholder', 'Enter administrator password')}
-                      placeholderTextColor={c.inkMuted}
-                      secureTextEntry={!showPass}
-                      style={[styles.passInput, { color: c.ink }]}
-                    />
-                    <Pressable onPress={() => setShowPass((p) => !p)} style={styles.eyeBtn}>
-                      {showPass ? (
-                        <EyeOff size={18} color={c.inkSoft} />
-                      ) : (
-                        <Eye size={18} color={c.inkSoft} />
-                      )}
-                    </Pressable>
-                  </View>
+                  <Text style={[styles.identityRole, { color: c.inkSoft }]}>
+                    Role:{' '}
+                    {pendingUser.role === 'super_admin'
+                      ? 'Super Administrator'
+                      : 'Administrator'}
+                  </Text>
                 </View>
+              )}
 
-                <View style={styles.authBtnRow}>
-                  <PrimaryButton
-                    title={t('auth_btn_back')}
-                    variant="ghost"
-                    size="lg"
-                    icon={ArrowLeft}
-                    onPress={() => {
-                      setLoginStep('phone');
-                      setError('');
-                      setAdminPassword('');
-                    }}
-                  />
-                  <PrimaryButton
-                    title={t('tab_login', 'Log In')}
-                    variant="primary"
-                    size="lg"
-                    icon={LogIn}
-                    loading={loading}
-                    onPress={handleAdminPasswordSubmit}
-                    style={{ flex: 1 }}
-                  />
-                </View>
+              <InputField
+                label={t('auth_admin_pass_label', 'Password')}
+                placeholder={t('auth_admin_pass_placeholder', 'Enter administrator password')}
+                value={adminPassword}
+                onChangeText={setAdminPassword}
+                secureTextEntry
+                autoCapitalize="none"
+                autoCorrect={false}
+                returnKeyType="done"
+                onSubmitEditing={handleAdminPasswordSubmit}
+                required
+              />
+
+              <View style={styles.authBtnRow}>
+                <PrimaryButton
+                  title={t('auth_btn_back')}
+                  variant="ghost"
+                  size="lg"
+                  icon={ArrowLeft}
+                  iconPosition="left"
+                  onPress={() => {
+                    setLoginStep('phone');
+                    setError('');
+                    setAdminPassword('');
+                  }}
+                />
+                <PrimaryButton
+                  title={t('tab_login', 'Log In')}
+                  variant="primary"
+                  size="lg"
+                  icon={LogIn}
+                  loading={loading}
+                  onPress={handleAdminPasswordSubmit}
+                  style={{ flex: 1 }}
+                />
               </View>
-            )}
+            </View>
+          )}
 
-            {/* SECTION 2: SIGN UP */}
-            {mode === 'signup' && (
-              <View>
-                <InputField
-                  label={t('signup_full_name')}
-                  placeholder={t('signup_full_name_placeholder')}
-                  value={fullName}
-                  onChangeText={setFullName}
-                  required
+          {/* SECTION 2: SIGN UP */}
+          {mode === 'signup' && (
+            <View>
+              <InputField
+                label={t('signup_full_name')}
+                placeholder={t('signup_full_name_placeholder')}
+                value={fullName}
+                onChangeText={setFullName}
+                autoCapitalize="words"
+                returnKeyType="next"
+                blurOnSubmit={false}
+                onSubmitEditing={() => signupPhoneRef.current?.focus()}
+                required
+              />
+
+              <InputField
+                ref={signupPhoneRef}
+                label={t('signup_phone')}
+                placeholder={t('signup_phone_placeholder')}
+                value={signupPhone}
+                onChangeText={(val) => setSignupPhone(val.replace(/\D/g, '').slice(0, 10))}
+                keyboardType="phone-pad"
+                maxLength={10}
+                autoCapitalize="none"
+                autoCorrect={false}
+                returnKeyType="next"
+                blurOnSubmit={false}
+                onSubmitEditing={() => signupAddressRef.current?.focus()}
+                required
+              />
+
+              <TalukaChipPicker
+                label={`${t('signup_taluka')} *`}
+                value={taluka}
+                onChange={setTaluka}
+              />
+
+              <InputField
+                ref={signupAddressRef}
+                label={t('signup_address')}
+                placeholder={t('signup_address_placeholder')}
+                value={address}
+                onChangeText={setAddress}
+                autoCapitalize="words"
+                returnKeyType="done"
+                onSubmitEditing={handleSignupSubmit}
+                required
+              />
+
+              <View style={{ marginTop: 8 }}>
+                <PrimaryButton
+                  title={t('signup_btn_continue')}
+                  variant="gold"
+                  size="lg"
+                  icon={ArrowRight}
+                  iconPosition="right"
+                  loading={loading}
+                  onPress={handleSignupSubmit}
                 />
-
-                <InputField
-                  label={t('signup_phone')}
-                  placeholder={t('signup_phone_placeholder')}
-                  value={signupPhone}
-                  onChangeText={(val) => setSignupPhone(val.replace(/\D/g, '').slice(0, 10))}
-                  keyboardType="phone-pad"
-                  required
-                />
-
-                <TalukaChipPicker
-                  label={`${t('signup_taluka')} *`}
-                  value={taluka}
-                  onChange={setTaluka}
-                />
-
-                <InputField
-                  label={t('signup_address')}
-                  placeholder={t('signup_address_placeholder')}
-                  value={address}
-                  onChangeText={setAddress}
-                  required
-                />
-
-                <View style={{ marginTop: 10 }}>
-                  <PrimaryButton
-                    title={t('signup_btn_continue')}
-                    variant="gold"
-                    size="lg"
-                    icon={ArrowRight}
-                    iconPosition="right"
-                    loading={loading}
-                    onPress={handleSignupSubmit}
-                  />
-                </View>
               </View>
-            )}
-          </View>
-        </ScrollView>
-      </KeyboardAvoidingView>
+            </View>
+          )}
+        </View>
+      </FormScrollView>
 
       {/* Dark Language Modal */}
       <Modal
@@ -475,49 +482,54 @@ const styles = StyleSheet.create({
   topLangBar: {
     alignItems: 'flex-end',
     paddingHorizontal: 18,
-    paddingTop: 10,
+    paddingTop: 8,
   },
   darkLangPill: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    minHeight: 40,
     backgroundColor: 'rgba(255, 255, 255, 0.12)',
     borderWidth: 1,
     borderColor: 'rgba(255, 255, 255, 0.22)',
     borderRadius: 20,
-    paddingHorizontal: 12,
-    paddingVertical: 5,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
   },
   darkLangText: {
     color: '#FFFFFF',
     fontSize: 12.5,
+    lineHeight: 17,
     fontFamily: FONTS.bodySemi,
   },
   scroll: {
     flexGrow: 1,
     justifyContent: 'center',
     paddingHorizontal: 16,
-    paddingVertical: 24,
+    paddingTop: 12,
+    paddingBottom: 32,
   },
   brandHeader: {
     alignItems: 'center',
-    marginBottom: 24,
+    marginBottom: 18,
   },
   logo: {
-    width: 68,
-    height: 68,
+    width: 64,
+    height: 64,
     borderRadius: 16,
-    marginBottom: 14,
+    marginBottom: 12,
   },
   brandTitle: {
     color: '#FFFFFF',
     fontSize: 26,
+    lineHeight: 32,
     fontFamily: FONTS.display,
     letterSpacing: -0.2,
   },
   brandTagline: {
     color: '#8FB0C0',
     fontSize: 12,
+    lineHeight: 17,
     fontFamily: FONTS.bodySemi,
     letterSpacing: 0.6,
     marginTop: 4,
@@ -526,7 +538,7 @@ const styles = StyleSheet.create({
   authCard: {
     borderRadius: 16,
     paddingHorizontal: 22,
-    paddingVertical: 26,
+    paddingVertical: 24,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 14 },
     shadowOpacity: 0.3,
@@ -536,12 +548,13 @@ const styles = StyleSheet.create({
   tabsRow: {
     flexDirection: 'row',
     borderBottomWidth: 2,
-    marginBottom: 22,
+    marginBottom: 20,
     gap: 6,
   },
   tabBtn: {
     flex: 1,
-    paddingVertical: 11,
+    minHeight: 44,
+    justifyContent: 'center',
     alignItems: 'center',
     borderBottomWidth: 3,
     borderBottomColor: 'transparent',
@@ -549,6 +562,7 @@ const styles = StyleSheet.create({
   },
   tabText: {
     fontSize: 15,
+    lineHeight: 20,
     fontFamily: FONTS.bodyBold,
   },
   errorBox: {
@@ -562,12 +576,14 @@ const styles = StyleSheet.create({
   },
   errorText: {
     fontSize: 13,
+    lineHeight: 18,
     fontFamily: FONTS.bodySemi,
   },
   subInfo: {
     fontSize: 13,
+    lineHeight: 18,
     fontFamily: FONTS.body,
-    marginBottom: 14,
+    marginBottom: 12,
   },
   adminIdentityBox: {
     padding: 12,
@@ -577,35 +593,14 @@ const styles = StyleSheet.create({
   },
   identityLine: {
     fontSize: 13.5,
+    lineHeight: 19,
     fontFamily: FONTS.body,
   },
   identityRole: {
     fontSize: 12,
+    lineHeight: 17,
     fontFamily: FONTS.bodySemi,
     marginTop: 2,
-  },
-  passLabel: {
-    fontSize: 13,
-    fontFamily: FONTS.bodySemi,
-    marginBottom: 6,
-  },
-  passWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderRadius: 8,
-    minHeight: 44,
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-  },
-  passInput: {
-    flex: 1,
-    fontSize: 14.5,
-    lineHeight: 20,
-    fontFamily: FONTS.body,
-  },
-  eyeBtn: {
-    padding: 6,
   },
   authBtnRow: {
     flexDirection: 'row',
@@ -625,6 +620,7 @@ const styles = StyleSheet.create({
   },
   langTitle: {
     fontSize: 16,
+    lineHeight: 22,
     fontFamily: FONTS.display,
     marginBottom: 12,
   },
@@ -632,6 +628,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    minHeight: 44,
     paddingVertical: 11,
     paddingHorizontal: 12,
     borderRadius: 10,
@@ -640,6 +637,7 @@ const styles = StyleSheet.create({
   },
   langOptTxt: {
     fontSize: 14.5,
+    lineHeight: 20,
     fontFamily: FONTS.bodySemi,
   },
 });

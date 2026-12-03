@@ -1,9 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   Alert,
   Image,
+  Keyboard,
   Pressable,
-  ScrollView,
   StyleSheet,
   Text,
   View,
@@ -11,11 +11,11 @@ import {
 import * as ImagePicker from 'expo-image-picker';
 import { Camera, Upload, Trash2, Save } from 'lucide-react-native';
 import { useAuth } from '../../context/AuthContext';
-import { useLanguage } from '../../context/LanguageContext';
 import { customerAPI } from '../../services/api';
 import { COLORS, FONTS, useThemeColors } from '../../theme/colors';
 import {
   Card,
+  FormScrollView,
   InputField,
   PrimaryButton,
   TalukaChipPicker,
@@ -24,6 +24,9 @@ import {
 export function CustomerProfileScreen() {
   const c = useThemeColors();
   const { user, refreshUser } = useAuth();
+
+  const phoneRef = useRef(null);
+  const addrRefs = useRef([]);
 
   const [fullName, setFullName] = useState(user?.full_name || '');
   const [phone, setPhone] = useState(user?.phone || '');
@@ -73,6 +76,7 @@ export function CustomerProfileScreen() {
   };
 
   const handleSave = async () => {
+    Keyboard.dismiss();
     const cleanAddrs = addresses.map((a) => a.trim()).filter(Boolean);
     const primaryAddr = cleanAddrs[0] || '';
     if (!fullName.trim() || !primaryAddr) {
@@ -83,7 +87,7 @@ export function CustomerProfileScreen() {
     try {
       await customerAPI.updateProfile({
         full_name: fullName.trim(),
-        phone: phone.trim(),
+        phone: phone.replace(/\D/g, '').slice(-10),
         address: primaryAddr,
         addresses: cleanAddrs,
         secondary_address: cleanAddrs[1] || null,
@@ -108,9 +112,10 @@ export function CustomerProfileScreen() {
     .toUpperCase();
 
   return (
-    <ScrollView
+    <FormScrollView
       style={[styles.page, { backgroundColor: c.cream }]}
       contentContainerStyle={styles.content}
+      bottomOffset={56}
     >
       <Card>
         <Text style={[styles.heading, { color: c.ink }]}>
@@ -137,6 +142,7 @@ export function CustomerProfileScreen() {
             )}
             <Pressable
               onPress={handlePickPhoto}
+              hitSlop={10}
               style={[styles.cameraBadge, { backgroundColor: c.teal }]}
             >
               <Camera size={13} color="#FFFFFF" />
@@ -173,14 +179,24 @@ export function CustomerProfileScreen() {
           placeholder="e.g. Savio Fernandes"
           value={fullName}
           onChangeText={setFullName}
+          autoCapitalize="words"
+          returnKeyType="next"
+          blurOnSubmit={false}
+          onSubmitEditing={() => phoneRef.current?.focus()}
           required
         />
 
         <InputField
+          ref={phoneRef}
           label="Phone Number"
           value={phone}
-          onChangeText={setPhone}
+          onChangeText={(txt) => setPhone(txt.replace(/\D/g, '').slice(0, 10))}
           keyboardType="phone-pad"
+          maxLength={10}
+          autoCorrect={false}
+          returnKeyType="next"
+          blurOnSubmit={false}
+          onSubmitEditing={() => addrRefs.current[0]?.focus()}
           required
         />
 
@@ -197,6 +213,7 @@ export function CustomerProfileScreen() {
                 onPress={() =>
                   setAddresses((prev) => prev.filter((_, i) => i !== idx))
                 }
+                hitSlop={8}
                 style={styles.removeAddrBtn}
               >
                 <Text style={[styles.removeAddrText, { color: c.danger }]}>
@@ -205,6 +222,9 @@ export function CustomerProfileScreen() {
               </Pressable>
             )}
             <InputField
+              ref={(el) => {
+                addrRefs.current[idx] = el;
+              }}
               label={idx === 0 ? 'Address 1' : `Address ${idx + 1} (Optional)`}
               placeholder={
                 idx === 0
@@ -213,6 +233,16 @@ export function CustomerProfileScreen() {
               }
               value={addr}
               onChangeText={(val) => handleAddressChange(idx, val)}
+              autoCapitalize="words"
+              returnKeyType={idx === addresses.length - 1 ? 'done' : 'next'}
+              blurOnSubmit={idx === addresses.length - 1}
+              onSubmitEditing={() => {
+                if (idx < addresses.length - 1) {
+                  addrRefs.current[idx + 1]?.focus();
+                } else {
+                  handleSave();
+                }
+              }}
               required={idx === 0}
             />
           </View>
@@ -238,14 +268,14 @@ export function CustomerProfileScreen() {
           />
         </View>
       </Card>
-    </ScrollView>
+    </FormScrollView>
   );
 }
 
 const styles = StyleSheet.create({
   page: { flex: 1 },
-  content: { padding: 18, paddingBottom: 40 },
-  heading: { fontSize: 18, fontFamily: FONTS.display, marginBottom: 18 },
+  content: { padding: 18, paddingBottom: 56 },
+  heading: { fontSize: 18, lineHeight: 24, fontFamily: FONTS.display, marginBottom: 18 },
   avatarBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -278,25 +308,26 @@ const styles = StyleSheet.create({
     position: 'absolute',
     bottom: 0,
     right: 0,
-    width: 26,
-    height: 26,
-    borderRadius: 13,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
     borderWidth: 2,
     borderColor: '#FFFFFF',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  photoTitle: { fontSize: 14, fontFamily: FONTS.bodyBold, marginBottom: 8 },
+  photoTitle: { fontSize: 14, lineHeight: 19, fontFamily: FONTS.bodyBold, marginBottom: 8 },
   removeAddrBtn: {
     position: 'absolute',
-    top: 2,
+    top: 0,
     right: 0,
     zIndex: 5,
-    paddingHorizontal: 6,
-    paddingVertical: 2,
+    minHeight: 36,
+    justifyContent: 'center',
+    paddingHorizontal: 8,
   },
-  removeAddrText: { fontSize: 11.5, fontFamily: FONTS.bodyBold },
-  addMoreAddrBtn: { paddingVertical: 6, marginBottom: 16 },
-  addMoreAddrText: { fontSize: 12.5, fontFamily: FONTS.bodyBold },
+  removeAddrText: { fontSize: 12, lineHeight: 16, fontFamily: FONTS.bodyBold },
+  addMoreAddrBtn: { minHeight: 44, justifyContent: 'center', marginBottom: 14 },
+  addMoreAddrText: { fontSize: 13, lineHeight: 18, fontFamily: FONTS.bodyBold },
   saveRow: { marginTop: 4 },
 });

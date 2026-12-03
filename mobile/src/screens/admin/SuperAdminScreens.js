@@ -1,18 +1,19 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Alert,
   FlatList,
   Image,
+  Keyboard,
   Modal,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import { KeyboardProvider, KeyboardAwareScrollView } from 'react-native-keyboard-controller';
 import {
   UserPlus,
   Search,
@@ -27,11 +28,11 @@ import {
 import { COLORS, FONTS, useThemeColors } from '../../theme/colors';
 import { superAdminAPI, authAPI } from '../../services/api';
 import { useAuth } from '../../context/AuthContext';
-import { useLanguage } from '../../context/LanguageContext';
 import {
   Badge,
   Card,
   EmptyState,
+  FormScrollView,
   InputField,
   LoadingSpinner,
   PrimaryButton,
@@ -61,6 +62,9 @@ function formatAuditIST(rawTs) {
 
 export function SuperAdminAdminsScreen() {
   const c = useThemeColors();
+  const phoneRef = useRef(null);
+  const pwRef = useRef(null);
+
   const [admins, setAdmins] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
   const [loading, setLoading] = useState(true);
@@ -88,6 +92,7 @@ export function SuperAdminAdminsScreen() {
   }, [loadAdmins]);
 
   const handleCreate = async () => {
+    Keyboard.dismiss();
     if (!name.trim()) {
       Alert.alert('Required', 'Please enter admin full name.');
       return;
@@ -177,6 +182,10 @@ export function SuperAdminAdminsScreen() {
           placeholderTextColor={c.inkMuted}
           value={searchQuery}
           onChangeText={setSearchQuery}
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="search"
+          onSubmitEditing={() => Keyboard.dismiss()}
         />
       </View>
 
@@ -184,6 +193,8 @@ export function SuperAdminAdminsScreen() {
         data={filtered}
         keyExtractor={(item) => String(item.id)}
         contentContainerStyle={styles.listPad}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -230,41 +241,78 @@ export function SuperAdminAdminsScreen() {
       />
 
       <Modal visible={showCreate} transparent animationType="slide" onRequestClose={() => setShowCreate(false)}>
-        <View style={styles.modalBackdrop}>
-          <View style={[styles.modalBox, { backgroundColor: c.paper }]}>
-            <Text style={[styles.modalTitle, { color: c.ink }]}>Provision New Admin</Text>
-            <InputField label="Full Name" value={name} onChangeText={setName} placeholder="Suresh Naik" required />
-            <InputField
-              label="10-Digit Mobile Number"
-              value={phone}
-              onChangeText={(txt) => setPhone(txt.replace(/\D/g, '').slice(0, 10))}
-              keyboardType="phone-pad"
-              required
-            />
-            <Text style={[styles.fieldLbl, { color: c.ink }]}>Regional Jurisdiction</Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
-              {ADMIN_TALUKAS.map((tOpt) => (
-                <Pressable
-                  key={tOpt}
-                  style={[
-                    styles.dayChip,
-                    { borderColor: taluka === tOpt ? c.teal : c.line, backgroundColor: taluka === tOpt ? c.teal : c.cream },
-                  ]}
-                  onPress={() => setTaluka(tOpt)}
-                >
-                  <Text style={[styles.dayChipText, { color: taluka === tOpt ? '#FFF' : c.inkSoft }]}>
-                    {tOpt}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-            <InputField label="Initial Password (min 6 chars)" value={password} onChangeText={setPassword} secureTextEntry required />
-            <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
-              <PrimaryButton title="Cancel" variant="ghost" onPress={() => setShowCreate(false)} style={{ flex: 1 }} />
-              <PrimaryButton title="Create Admin" variant="primary" loading={saving} onPress={handleCreate} style={{ flex: 1.4 }} />
+        <KeyboardProvider>
+          <View style={styles.modalBackdrop}>
+            <View style={[styles.modalBox, { backgroundColor: c.paper }]}>
+              <Text style={[styles.modalTitle, { color: c.ink }]}>Provision New Admin</Text>
+              <KeyboardAwareScrollView
+                style={{ maxHeight: 460 }}
+                bottomOffset={40}
+                keyboardShouldPersistTaps="handled"
+                keyboardDismissMode="on-drag"
+              >
+                <InputField
+                  label="Full Name"
+                  value={name}
+                  onChangeText={setName}
+                  placeholder="Suresh Naik"
+                  autoCapitalize="words"
+                  returnKeyType="next"
+                  blurOnSubmit={false}
+                  onSubmitEditing={() => phoneRef.current?.focus()}
+                  required
+                />
+                <InputField
+                  ref={phoneRef}
+                  label="10-Digit Mobile Number"
+                  value={phone}
+                  onChangeText={(txt) => setPhone(txt.replace(/\D/g, '').slice(0, 10))}
+                  keyboardType="phone-pad"
+                  maxLength={10}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  returnKeyType="next"
+                  blurOnSubmit={false}
+                  onSubmitEditing={() => pwRef.current?.focus()}
+                  required
+                />
+                <Text style={[styles.fieldLbl, { color: c.ink }]}>Regional Jurisdiction</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+                  {ADMIN_TALUKAS.map((tOpt) => (
+                    <Pressable
+                      key={tOpt}
+                      style={[
+                        styles.dayChip,
+                        { borderColor: taluka === tOpt ? c.teal : c.line, backgroundColor: taluka === tOpt ? c.teal : c.cream },
+                      ]}
+                      onPress={() => setTaluka(tOpt)}
+                    >
+                      <Text style={[styles.dayChipText, { color: taluka === tOpt ? '#FFF' : c.inkSoft }]}>
+                        {tOpt}
+                      </Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <InputField
+                  ref={pwRef}
+                  label="Initial Password (min 6 chars)"
+                  value={password}
+                  onChangeText={setPassword}
+                  secureTextEntry
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  returnKeyType="done"
+                  onSubmitEditing={handleCreate}
+                  required
+                />
+                <View style={{ flexDirection: 'row', gap: 10, marginTop: 10, marginBottom: 6 }}>
+                  <PrimaryButton title="Cancel" variant="ghost" onPress={() => setShowCreate(false)} style={{ flex: 1 }} />
+                  <PrimaryButton title="Create Admin" variant="primary" loading={saving} onPress={handleCreate} style={{ flex: 1.4 }} />
+                </View>
+              </KeyboardAwareScrollView>
             </View>
           </View>
-        </View>
+        </KeyboardProvider>
       </Modal>
     </View>
   );
@@ -307,6 +355,7 @@ export function SuperAdminSchedulingScreen() {
   };
 
   const handleSave = async () => {
+    Keyboard.dismiss();
     setSaving(true);
     try {
       await superAdminAPI.updateSchedulingConfig({
@@ -332,7 +381,11 @@ export function SuperAdminSchedulingScreen() {
   ];
 
   return (
-    <ScrollView style={[styles.page, { backgroundColor: c.cream }]} contentContainerStyle={styles.scrollPad}>
+    <FormScrollView
+      style={[styles.page, { backgroundColor: c.cream }]}
+      contentContainerStyle={styles.scrollPad}
+      bottomOffset={56}
+    >
       {regions.map((reg) => (
         <Card key={reg.label} style={styles.cardGap}>
           <Text style={[styles.itemName, { color: c.ink }]}>{reg.label}</Text>
@@ -366,11 +419,14 @@ export function SuperAdminSchedulingScreen() {
           label="Daily Crew Slot Capacity (per day)"
           value={maxDaily}
           onChangeText={(txt) => setMaxDaily(txt.replace(/\D/g, ''))}
-          keyboardType="numeric"
+          keyboardType="number-pad"
+          maxLength={3}
+          returnKeyType="done"
+          onSubmitEditing={handleSave}
         />
         <PrimaryButton title="Save Regional Schedule" variant="primary" icon={Save} loading={saving} onPress={handleSave} />
       </Card>
-    </ScrollView>
+    </FormScrollView>
   );
 }
 
@@ -422,6 +478,10 @@ export function SuperAdminAuditScreen() {
           placeholderTextColor={c.inkMuted}
           value={searchQuery}
           onChangeText={setSearchQuery}
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="search"
+          onSubmitEditing={() => Keyboard.dismiss()}
         />
       </View>
 
@@ -429,6 +489,8 @@ export function SuperAdminAuditScreen() {
         data={filtered}
         keyExtractor={(item, idx) => String(item.id || idx)}
         contentContainerStyle={styles.listPad}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -443,7 +505,7 @@ export function SuperAdminAuditScreen() {
         }
         renderItem={({ item: log }) => (
           <Card style={styles.cardGap}>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4, gap: 8 }}>
               <Text style={[styles.auditAction, { color: c.ink, flex: 1 }]}>{log.action}</Text>
               <Text style={[styles.auditTs, { color: c.inkSoft }]}>{formatAuditIST(log.timestamp)}</Text>
             </View>
@@ -461,8 +523,10 @@ export function SuperAdminAuditScreen() {
 
 export function AccountProfileScreen() {
   const c = useThemeColors();
-  const { user, role, logout, refreshUser } = useAuth();
-  const { t } = useLanguage();
+  const { user, role, refreshUser } = useAuth();
+
+  const newPwRef = useRef(null);
+  const confirmPwRef = useRef(null);
 
   const [fullName, setFullName] = useState(
     user?.full_name === 'Chief Platform Administrator' ? 'Chief Platform Admin' : user?.full_name || ''
@@ -489,6 +553,7 @@ export function AccountProfileScreen() {
   };
 
   const handleSaveName = async () => {
+    Keyboard.dismiss();
     if (!fullName.trim()) return;
     setSavingProfile(true);
     try {
@@ -506,6 +571,7 @@ export function AccountProfileScreen() {
   };
 
   const handleChangePw = async () => {
+    Keyboard.dismiss();
     if (!currentPw || newPw.length < 6 || newPw !== confirmPw) {
       Alert.alert('Invalid Password', 'Enter your current password and matching new passwords (6+ chars).');
       return;
@@ -534,7 +600,11 @@ export function AccountProfileScreen() {
     .toUpperCase();
 
   return (
-    <ScrollView style={[styles.page, { backgroundColor: c.cream }]} contentContainerStyle={styles.scrollPad}>
+    <FormScrollView
+      style={[styles.page, { backgroundColor: c.cream }]}
+      contentContainerStyle={styles.scrollPad}
+      bottomOffset={56}
+    >
       {user?.must_reset_password && (
         <View style={styles.warnBox}>
           <Text style={styles.warnTxt}>
@@ -557,7 +627,7 @@ export function AccountProfileScreen() {
                 <Text style={styles.avatarInitials}>{initials}</Text>
               </View>
             )}
-            <Pressable onPress={handlePickPhoto} style={[styles.cameraBadge, { backgroundColor: c.teal }]}>
+            <Pressable hitSlop={10} onPress={handlePickPhoto} style={[styles.cameraBadge, { backgroundColor: c.teal }]}>
               <Camera size={13} color="#FFFFFF" />
             </Pressable>
           </View>
@@ -570,19 +640,61 @@ export function AccountProfileScreen() {
           </View>
         </View>
 
-        <InputField label="Display Name" value={fullName} onChangeText={setFullName} required />
+        <InputField
+          label="Display Name"
+          value={fullName}
+          onChangeText={setFullName}
+          autoCapitalize="words"
+          returnKeyType="done"
+          onSubmitEditing={handleSaveName}
+          required
+        />
         <InputField label="Mobile / Username" value={user?.phone || user?.username || ''} editable={false} />
         <PrimaryButton title="Update Account Profile" variant="primary" icon={Save} loading={savingProfile} onPress={handleSaveName} />
       </Card>
 
       <Card style={styles.cardGap}>
         <Text style={[styles.heading, { color: c.ink, marginBottom: 12 }]}>Security & Password</Text>
-        <InputField label="Current Password" value={currentPw} onChangeText={setCurrentPw} secureTextEntry required />
-        <InputField label="New Password" value={newPw} onChangeText={setNewPw} secureTextEntry required />
-        <InputField label="Confirm New Password" value={confirmPw} onChangeText={setConfirmPw} secureTextEntry required />
+        <InputField
+          label="Current Password"
+          value={currentPw}
+          onChangeText={setCurrentPw}
+          secureTextEntry
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="next"
+          blurOnSubmit={false}
+          onSubmitEditing={() => newPwRef.current?.focus()}
+          required
+        />
+        <InputField
+          ref={newPwRef}
+          label="New Password"
+          value={newPw}
+          onChangeText={setNewPw}
+          secureTextEntry
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="next"
+          blurOnSubmit={false}
+          onSubmitEditing={() => confirmPwRef.current?.focus()}
+          required
+        />
+        <InputField
+          ref={confirmPwRef}
+          label="Confirm New Password"
+          value={confirmPw}
+          onChangeText={setConfirmPw}
+          secureTextEntry
+          autoCapitalize="none"
+          autoCorrect={false}
+          returnKeyType="done"
+          onSubmitEditing={handleChangePw}
+          required
+        />
         <PrimaryButton title="Change Password" variant="navy" loading={savingPw} onPress={handleChangePw} />
       </Card>
-    </ScrollView>
+    </FormScrollView>
   );
 }
 
@@ -598,7 +710,7 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     borderBottomWidth: 1,
   },
-  heading: { fontSize: 16.5, fontFamily: FONTS.display },
+  heading: { fontSize: 16.5, lineHeight: 22, fontFamily: FONTS.display },
   searchWrap: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -612,19 +724,19 @@ const styles = StyleSheet.create({
     borderRadius: 10,
     borderWidth: 1,
   },
-  searchInput: { flex: 1, fontSize: 13.5, fontFamily: FONTS.body },
+  searchInput: { flex: 1, fontSize: 13.5, lineHeight: 19, fontFamily: FONTS.body },
   cardGap: { marginBottom: 12 },
-  itemName: { fontSize: 15, fontFamily: FONTS.display },
-  itemMeta: { fontSize: 12.5, fontFamily: FONTS.body, marginTop: 2 },
-  fieldLbl: { fontSize: 13, fontFamily: FONTS.bodyBold, marginBottom: 6 },
+  itemName: { fontSize: 15, lineHeight: 21, fontFamily: FONTS.display },
+  itemMeta: { fontSize: 12.5, lineHeight: 18, fontFamily: FONTS.body, marginTop: 2 },
+  fieldLbl: { fontSize: 13, lineHeight: 18, fontFamily: FONTS.bodyBold, marginBottom: 6 },
   dayWrap: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10 },
-  dayChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8, borderWidth: 1 },
-  dayChipText: { fontSize: 12.5, fontFamily: FONTS.bodyBold },
-  auditAction: { fontSize: 14, fontFamily: FONTS.display },
-  auditTs: { fontSize: 11, fontFamily: FONTS.mono },
-  auditActor: { fontSize: 12, fontFamily: FONTS.bodyBold, marginTop: 2 },
-  auditTarget: { fontSize: 12, fontFamily: FONTS.body, marginTop: 2 },
-  auditDetails: { fontSize: 12, fontFamily: FONTS.body, marginTop: 4, lineHeight: 17 },
+  dayChip: { minHeight: 40, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, borderWidth: 1, justifyContent: 'center' },
+  dayChipText: { fontSize: 12.5, lineHeight: 17, fontFamily: FONTS.bodyBold },
+  auditAction: { fontSize: 14, lineHeight: 19, fontFamily: FONTS.display },
+  auditTs: { fontSize: 11, lineHeight: 15, fontFamily: FONTS.mono },
+  auditActor: { fontSize: 12, lineHeight: 17, fontFamily: FONTS.bodyBold, marginTop: 2 },
+  auditTarget: { fontSize: 12, lineHeight: 17, fontFamily: FONTS.body, marginTop: 2 },
+  auditDetails: { fontSize: 12, lineHeight: 17, fontFamily: FONTS.body, marginTop: 4 },
   warnBox: {
     backgroundColor: '#FEF3C7',
     borderColor: '#FDE68A',
@@ -633,7 +745,7 @@ const styles = StyleSheet.create({
     padding: 12,
     marginBottom: 12,
   },
-  warnTxt: { fontSize: 12.5, fontFamily: FONTS.bodyBold, color: '#92400E' },
+  warnTxt: { fontSize: 12.5, lineHeight: 18, fontFamily: FONTS.bodyBold, color: '#92400E' },
   avatarBanner: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -646,8 +758,8 @@ const styles = StyleSheet.create({
   avatarImg: { width: 64, height: 64, borderRadius: 32, borderWidth: 2 },
   avatarFallback: { width: 64, height: 64, borderRadius: 32, backgroundColor: COLORS.gold, alignItems: 'center', justifyContent: 'center' },
   avatarInitials: { fontSize: 20, fontFamily: FONTS.display, color: COLORS.navyDeep },
-  cameraBadge: { position: 'absolute', bottom: 0, right: 0, width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: '#FFF', alignItems: 'center', justifyContent: 'center' },
+  cameraBadge: { position: 'absolute', bottom: 0, right: 0, width: 26, height: 26, borderRadius: 13, borderWidth: 2, borderColor: '#FFF', alignItems: 'center', justifyContent: 'center' },
   modalBackdrop: { flex: 1, backgroundColor: 'rgba(8,26,40,0.6)', justifyContent: 'flex-end' },
-  modalBox: { borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, paddingBottom: 28 },
-  modalTitle: { fontSize: 17, fontFamily: FONTS.display, marginBottom: 12 },
+  modalBox: { borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, paddingBottom: 24, maxHeight: '90%' },
+  modalTitle: { fontSize: 17, lineHeight: 23, fontFamily: FONTS.display, marginBottom: 12 },
 });

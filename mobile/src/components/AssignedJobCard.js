@@ -142,6 +142,7 @@ export function AssignedJobCard({ booking, service, onStartJob, onCompleteJob })
             {booking.customer_phone ? (
               <Pressable
                 onPress={() => Linking.openURL(`tel:${booking.customer_phone}`)}
+                hitSlop={10}
                 style={styles.phonePill}
               >
                 <Phone size={11} color={c.teal} />
@@ -192,7 +193,8 @@ export function AssignedJobCard({ booking, service, onStartJob, onCompleteJob })
           </View>
           <Pressable
             onPress={() => setPhotoModalOpen(true)}
-            style={[styles.viewSnapBtn, { borderColor: c.teal, backgroundColor: c.paper }]}
+            hitSlop={8}
+            style={[styles.viewSnapBtn, { borderColor: c.teal, backgroundColor: c.paper, minHeight: 44 }]}
           >
             <Eye size={13} color={c.tealDark} />
             <Text style={[styles.viewSnapTxt, { color: c.tealDark }]}>View Snap</Text>

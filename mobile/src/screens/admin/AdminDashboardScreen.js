@@ -7,7 +7,7 @@ import {
   Text,
   View,
 } from 'react-native';
-import { CheckCircle, ClipboardList, Users, AlertTriangle } from 'lucide-react-native';
+import { CheckCircle } from 'lucide-react-native';
 import { FONTS, useThemeColors } from '../../theme/colors';
 import { adminAPI, servicesAPI } from '../../services/api';
 import { Badge, Card, LoadingSpinner, PrimaryButton } from '../../components/ui';
@@ -127,7 +127,7 @@ export function AdminDashboardScreen({ onNavigate }) {
       <Card style={styles.sectionCard}>
         <View style={styles.cardHeader}>
           <Text style={[styles.cardTitle, { color: c.ink }]}>Bookings Awaiting Assignment</Text>
-          <Pressable onPress={() => onNavigate?.('adm-bookings')}>
+          <Pressable onPress={() => onNavigate?.('adm-bookings')} hitSlop={8} style={{ minHeight: 44, justifyContent: 'center' }}>
             <Text style={[styles.linkText, { color: c.teal }]}>
               View All ({bookings.length}) →
             </Text>
@@ -236,21 +236,23 @@ export function AdminDashboardScreen({ onNavigate }) {
         </Text>
         <View style={{ gap: 10 }}>
           <PrimaryButton
-            title="Dispatch Booking Queue"
-            variant="primary"
-            icon={ClipboardList}
-            onPress={() => onNavigate?.('adm-bookings')}
+            title="🛠️ Manage Service Catalog"
+            variant="ghost"
+            onPress={() => onNavigate?.('adm-services')}
           />
           <PrimaryButton
-            title="Verify Workforce Profiles"
-            variant="gold"
-            icon={Users}
+            title="🗓️ Taluka Days Scheduling"
+            variant="ghost"
+            onPress={() => onNavigate?.('sadm-scheduling')}
+          />
+          <PrimaryButton
+            title={`👥 Verify Professional Profiles (${pendingVerifications.length})`}
+            variant="ghost"
             onPress={() => onNavigate?.('adm-workforce')}
           />
           <PrimaryButton
-            title="Review Safety Reports"
+            title={`🛡️ Safety & Incident Reports (${openIncidents.length})`}
             variant="ghost"
-            icon={AlertTriangle}
             onPress={() => onNavigate?.('adm-safety')}
           />
         </View>

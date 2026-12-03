@@ -1,18 +1,17 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import {
   Image,
+  Keyboard,
   Modal,
   Platform,
   Pressable,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from 'react-native';
 import DateTimePicker from '@react-native-community/datetimepicker';
-import * as ImagePicker from 'expo-image-picker';
 import {
   Check,
   CheckCircle,
@@ -26,8 +25,6 @@ import {
   ChevronDown,
   MapPin,
   Undo2,
-  Camera,
-  Image as ImageIcon,
   Calendar,
 } from 'lucide-react-native';
 import {
@@ -45,6 +42,7 @@ import {
   getTalukaDayConfig,
 } from '../../utils/serviceImages';
 import {
+  FormScrollView,
   LoadingSpinner,
   PrimaryButton,
   TalukaChipPicker,
@@ -80,6 +78,8 @@ export function CustomerBookScreen({ onComplete }) {
   const { user, refreshUser } = useAuth();
   const { t } = useLanguage();
 
+  const addressRef = useRef(null);
+
   const [services, setServices] = useState([]);
   const [schedulingConfig, setSchedulingConfig] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -91,8 +91,6 @@ export function CustomerBookScreen({ onComplete }) {
   const [serviceCart, setServiceCart] = useState([]);
   const [treeCount, setTreeCount] = useState('1');
   const [heightCategory, setHeightCategory] = useState('medium');
-  const [treePhoto, setTreePhoto] = useState(null);
-  const [photoError, setPhotoError] = useState('');
 
   const defaultTaluka = user?.taluka || 'North Goa';
   const defaultAddress = user?.address || '';
@@ -254,42 +252,6 @@ export function CustomerBookScreen({ onComplete }) {
     }
   };
 
-  const handlePickTreePhoto = async (useCamera) => {
-    setPhotoError('');
-    try {
-      if (useCamera) {
-        const perm = await ImagePicker.requestCameraPermissionsAsync();
-        if (!perm.granted) {
-          setPhotoError('Camera permission is required to capture a tree photo.');
-          return;
-        }
-        const res = await ImagePicker.launchCameraAsync({
-          mediaTypes: ['images'],
-          allowsEditing: true,
-          quality: 0.6,
-          base64: true,
-        });
-        if (!res.canceled && res.assets?.[0]) {
-          const a = res.assets[0];
-          setTreePhoto(a.base64 ? `data:image/jpeg;base64,${a.base64}` : a.uri);
-        }
-      } else {
-        const res = await ImagePicker.launchImageLibraryAsync({
-          mediaTypes: ['images'],
-          allowsEditing: true,
-          quality: 0.6,
-          base64: true,
-        });
-        if (!res.canceled && res.assets?.[0]) {
-          const a = res.assets[0];
-          setTreePhoto(a.base64 ? `data:image/jpeg;base64,${a.base64}` : a.uri);
-        }
-      }
-    } catch {
-      setPhotoError('Could not process selected photo. Please try a different image.');
-    }
-  };
-
   const handleTalukaChange = (nextTaluka) => {
     setTaluka(nextTaluka);
     setShowAddressDropdown(false);
@@ -313,6 +275,7 @@ export function CustomerBookScreen({ onComplete }) {
   const handleSaveNewAddress = async (explicit) => {
     const clean = (typeof explicit === 'string' ? explicit : newAddressInput).trim();
     if (!clean) return;
+    Keyboard.dismiss();
     setAddress(clean);
     setIsAddingNewAddress(false);
     setNewAddressInput('');
@@ -372,6 +335,7 @@ export function CustomerBookScreen({ onComplete }) {
   };
 
   const handleContinueStep2 = () => {
+    Keyboard.dismiss();
     const errs = {};
     if ((parseInt(treeCount, 10) || 0) < 1) errs.treeCount = 'Quantity must be at least 1';
     if (!taluka) errs.taluka = 'Please select a Taluka';
@@ -446,8 +410,9 @@ export function CustomerBookScreen({ onComplete }) {
     }
   };
 
-  // Real Razorpay Checkout + Backend Order Verification (NO fake success)
+  // Real Razorpay Checkout + Backend Order Verification (tree_photo: null matching rendered website)
   const handleConfirmAndPay = async () => {
+    Keyboard.dismiss();
     if (!scheduledDate) {
       setPaymentError('Please select an available service date.');
       return;
@@ -486,7 +451,7 @@ export function CustomerBookScreen({ onComplete }) {
         height_category: isHeightRequired ? heightCategory : null,
         taluka,
         address: effectiveAddress,
-        tree_photo: treePhoto,
+        tree_photo: null,
         scheduled_at: `${scheduledDate}T09:00:00Z`,
         booking_type: bookingType,
         base_amount: displayBase,
@@ -507,7 +472,6 @@ export function CustomerBookScreen({ onComplete }) {
       await bookingsAPI.createBooking(bookingPayload);
       setServiceCart([]);
       setSelectedServiceId('');
-      setTreePhoto(null);
       setThankYouBooking({
         serviceName: bookingPayload.service_name,
         treeCount: bookingPayload.tree_count,
@@ -541,9 +505,10 @@ export function CustomerBookScreen({ onComplete }) {
       : tomorrowDate;
 
   return (
-    <ScrollView
+    <FormScrollView
       style={[styles.page, { backgroundColor: c.cream }]}
       contentContainerStyle={styles.content}
+      bottomOffset={56}
       refreshControl={
         <RefreshControl
           refreshing={refreshing}
@@ -572,7 +537,7 @@ export function CustomerBookScreen({ onComplete }) {
             )}
           </View>
 
-          {/* 1-Column Service Cards matching ServiceCard.jsx / BookingWizard.jsx (pure white card, no inner box or clipping) */}
+          {/* 1-Column Service Cards matching rendered BookingWizard.jsx Step 1 */}
           <View style={styles.svcListCol}>
             {visibleServices.map((svc) => {
               const isSelected = selectedServiceId === svc.id;
@@ -599,16 +564,12 @@ export function CustomerBookScreen({ onComplete }) {
                       resizeMode="cover"
                     />
 
-                    {/* Gold badge_big_tree when requires_height_category, green Standard Rate otherwise */}
-                    {svc.requires_height_category ? (
+                    {/* ONLY gold Big Tree / Chainsaw Work chip when requires_height_category === true (no Standard Rate chip) */}
+                    {!!svc.requires_height_category && (
                       <View style={styles.bigTreeBadge}>
                         <Text style={styles.bigTreeBadgeText}>
                           {t('badge_big_tree')}
                         </Text>
-                      </View>
-                    ) : (
-                      <View style={styles.stdRateBadge}>
-                        <Text style={styles.stdRateBadgeText}>Standard Rate</Text>
                       </View>
                     )}
 
@@ -645,7 +606,6 @@ export function CustomerBookScreen({ onComplete }) {
             })}
           </View>
 
-          {/* Bottom Row: Undo / Hint on Left + Continue → on Right */}
           <View style={styles.step1Footer}>
             {selectedServiceId ? (
               <PrimaryButton
@@ -709,7 +669,12 @@ export function CustomerBookScreen({ onComplete }) {
             <TextInput
               value={treeCount}
               onChangeText={(txt) => setTreeCount(txt.replace(/\D/g, ''))}
-              keyboardType="numeric"
+              keyboardType="number-pad"
+              maxLength={3}
+              returnKeyType="next"
+              autoCorrect={false}
+              blurOnSubmit={false}
+              onSubmitEditing={() => addressRef.current?.focus()}
               style={[
                 styles.stepperInput,
                 {
@@ -785,50 +750,6 @@ export function CustomerBookScreen({ onComplete }) {
             </View>
           )}
 
-          {/* Tree Photo (Optional) Camera & Gallery */}
-          <View style={styles.photoUploadSection}>
-            <Text style={[styles.fieldLabel, { color: c.inkSoft }]}>
-              Tree Photo (Optional)
-            </Text>
-            <View style={styles.photoBtnRow}>
-              <PrimaryButton
-                title="Camera"
-                variant="ghost"
-                size="sm"
-                icon={Camera}
-                onPress={() => handlePickTreePhoto(true)}
-                style={{ flex: 1 }}
-              />
-              <PrimaryButton
-                title="Gallery"
-                variant="ghost"
-                size="sm"
-                icon={ImageIcon}
-                onPress={() => handlePickTreePhoto(false)}
-                style={{ flex: 1 }}
-              />
-            </View>
-            {!!photoError && (
-              <Text style={[styles.errTxt, { color: c.danger }]}>{photoError}</Text>
-            )}
-            {!!treePhoto && (
-              <View
-                style={[
-                  styles.photoPreviewRow,
-                  { backgroundColor: c.cream, borderColor: c.line },
-                ]}
-              >
-                <Image source={{ uri: treePhoto }} style={styles.treePreviewImg} />
-                <Text style={[styles.photoAttachedTxt, { color: c.tealDark }]}>
-                  Tree reference photo attached
-                </Text>
-                <Pressable onPress={() => setTreePhoto(null)} style={{ padding: 6 }}>
-                  <Trash2 size={16} color={c.danger} />
-                </Pressable>
-              </View>
-            )}
-          </View>
-
           {/* Your Address with Saved Addresses dropdown + Inline Add New Address */}
           <Text style={[styles.fieldLabel, { color: c.inkSoft, marginTop: 6 }]}>
             {t('wiz_address')} <Text style={{ color: c.danger }}>*</Text>
@@ -836,6 +757,7 @@ export function CustomerBookScreen({ onComplete }) {
           <View style={{ position: 'relative' }}>
             <View style={styles.addrInputWrap}>
               <TextInput
+                ref={addressRef}
                 value={address}
                 onChangeText={(txt) => {
                   setAddress(txt);
@@ -843,19 +765,25 @@ export function CustomerBookScreen({ onComplete }) {
                 }}
                 placeholder={`House No, Village/Town, Landmark, ${taluka}`}
                 placeholderTextColor={c.inkMuted}
+                autoCapitalize="words"
+                returnKeyType="done"
+                onSubmitEditing={handleContinueStep2}
                 style={[
                   styles.addrInput,
                   {
                     backgroundColor: c.paper,
                     borderColor: errors.address ? c.danger : c.line,
                     color: c.ink,
-                    paddingRight: savedAddresses.length > 0 ? 42 : 14,
+                    paddingRight: savedAddresses.length > 0 ? 48 : 14,
                   },
                 ]}
               />
               {savedAddresses.length > 0 && (
                 <Pressable
-                  onPress={() => setShowAddressDropdown((p) => !p)}
+                  onPress={() => {
+                    Keyboard.dismiss();
+                    setShowAddressDropdown((p) => !p);
+                  }}
                   style={styles.addrChevronBtn}
                 >
                   <ChevronDown size={18} color={c.inkSoft} />
@@ -944,6 +872,9 @@ export function CustomerBookScreen({ onComplete }) {
                 onChangeText={setNewAddressInput}
                 placeholder={`House No, Village/Town, Landmark, ${taluka}`}
                 placeholderTextColor={c.inkMuted}
+                autoCapitalize="words"
+                returnKeyType="done"
+                onSubmitEditing={() => handleSaveNewAddress()}
                 style={[
                   styles.newAddrInput,
                   { backgroundColor: c.paper, borderColor: c.line, color: c.ink },
@@ -1317,7 +1248,7 @@ export function CustomerBookScreen({ onComplete }) {
           </View>
         </View>
       </Modal>
-    </ScrollView>
+    </FormScrollView>
   );
 }
 
@@ -1345,11 +1276,11 @@ const styles = StyleSheet.create({
     lineHeight: 24,
     fontFamily: FONTS.display,
   },
-  cartHeaderBtn: { position: 'relative', padding: 6 },
+  cartHeaderBtn: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center', position: 'relative' },
   cartCountDot: {
     position: 'absolute',
-    top: 0,
-    right: 0,
+    top: 2,
+    right: 2,
     minWidth: 17,
     minHeight: 17,
     borderRadius: 9,
@@ -1381,21 +1312,6 @@ const styles = StyleSheet.create({
   },
   bigTreeBadgeText: {
     color: '#1A1A1A',
-    fontSize: 10.5,
-    lineHeight: 14,
-    fontFamily: FONTS.bodyBold,
-  },
-  stdRateBadge: {
-    position: 'absolute',
-    top: 8,
-    left: 8,
-    backgroundColor: 'rgba(63, 122, 78, 0.92)',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-    borderRadius: 6,
-  },
-  stdRateBadgeText: {
-    color: '#FFFFFF',
     fontSize: 10.5,
     lineHeight: 14,
     fontFamily: FONTS.bodyBold,
@@ -1465,7 +1381,7 @@ const styles = StyleSheet.create({
   },
   stepperRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   stepperBtn: {
-    width: 44,
+    minWidth: 44,
     minHeight: 44,
     borderRadius: 8,
     borderWidth: 1,
@@ -1497,25 +1413,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    minHeight: 44,
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderRadius: 8,
     borderWidth: 1,
   },
   heightOptTxt: { fontSize: 13.5, lineHeight: 19, fontFamily: FONTS.bodySemi },
-  photoUploadSection: { marginVertical: 10 },
-  photoBtnRow: { flexDirection: 'row', gap: 10 },
-  photoPreviewRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginTop: 10,
-    padding: 10,
-    borderRadius: 8,
-    borderWidth: 1,
-  },
-  treePreviewImg: { width: 46, height: 46, borderRadius: 6 },
-  photoAttachedTxt: { flex: 1, fontSize: 12.5, lineHeight: 18, fontFamily: FONTS.bodySemi },
   addrInputWrap: { position: 'relative', justifyContent: 'center' },
   addrInput: {
     minHeight: 44,
@@ -1529,8 +1433,11 @@ const styles = StyleSheet.create({
   },
   addrChevronBtn: {
     position: 'absolute',
-    right: 6,
-    padding: 6,
+    right: 0,
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   dropdownCard: {
     marginTop: 4,
@@ -1549,6 +1456,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
+    minHeight: 44,
     paddingHorizontal: 12,
     paddingVertical: 10,
     borderBottomWidth: 1,
@@ -1558,6 +1466,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 6,
+    minHeight: 44,
     paddingVertical: 8,
     marginTop: 4,
   },
@@ -1570,11 +1479,11 @@ const styles = StyleSheet.create({
   },
   newAddrTitle: { fontSize: 12, lineHeight: 17, fontFamily: FONTS.bodyBold },
   newAddrInput: {
-    minHeight: 42,
+    minHeight: 44,
     borderWidth: 1,
     borderRadius: 6,
     paddingHorizontal: 12,
-    paddingVertical: 8,
+    paddingVertical: 10,
     fontSize: 13.5,
     lineHeight: 19,
     fontFamily: FONTS.body,
@@ -1664,17 +1573,17 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderRadius: 8,
   },
-  qtyBtn: { paddingHorizontal: 10, paddingVertical: 6 },
+  qtyBtn: { minWidth: 36, minHeight: 44, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
   qtyBtnTxt: { fontSize: 15, lineHeight: 19, fontFamily: FONTS.bodyBold, color: '#0F1111' },
   qtyVal: { fontSize: 12.5, lineHeight: 18, fontFamily: FONTS.monoBold, color: '#0F1111', paddingHorizontal: 4 },
-  trashBtn: { padding: 6 },
+  trashBtn: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   cartLinePrice: { fontSize: 15, lineHeight: 20, fontFamily: FONTS.monoBold, color: COLORS.amazonPrice },
   addMoreBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 8,
-    minHeight: 40,
+    minHeight: 44,
     paddingVertical: 10,
     borderRadius: 8,
     borderWidth: 1.5,
